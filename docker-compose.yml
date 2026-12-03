@@ -13,18 +13,21 @@ services:
       # Forced so that a wrong value in .env cannot disable the production behaviours (trust proxy, CSP, no Swagger)
       APP_ENV: prod
 
-      # A file rather than a variable, so the password does not appear in docker inspect
+      # Files rather than variables, so the secrets do not appear in docker inspect
       DB_PASSWORD_FILE: /run/secrets/db_password
+      WEB_PUSH_PRIVATE_KEY_FILE: /run/secrets/web_push_private_key
 
     secrets:
       - source: api_db_password
         target: db_password
+      - source: api_web_push_private_key
+        target: web_push_private_key
 
     networks:
       # Requests get in through this network, which only Traefik shares
       - hollylist-api-net
       - hollylist-database-net
-      # Outgoing calls only: authentication server
+      # Outgoing calls only: authentication server, and push services of the browsers
       - hollylist-api-egress-net
 
     # Privileges
@@ -74,6 +77,10 @@ services:
 secrets:
   api_db_password:
     file: ./secrets/db_password
+
+  # Signs the reminders sent to the browsers: a browser refuses the ones signed by another key
+  api_web_push_private_key:
+    file: ./secrets/web_push_private_key
 
 networks:
   hollylist-api-net:

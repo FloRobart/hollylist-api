@@ -1,13 +1,13 @@
 import { AppError } from "../../core/models/AppError.model";
-import { Database } from "../../core/models/Database.model";
+import { Database, QueryValue } from "../../core/models/Database.model";
 import { Gift, GiftInsert, GiftUpdate } from "./gifts.types";
 
 
 
 /*
  * Every query names the user: a user only ever reaches its own gifts, and can only give
- * a gift to one of its own people. The database checks it a second time, with the foreign key
- * on (people_id, user_id).
+ * a gift to one of its own people, for one of its own events. The database checks it a second time,
+ * with the foreign keys on (people_id, user_id) and (event_id, user_id).
  * Database.execute already turns any failure into an AppError, without revealing the database.
  */
 
@@ -61,20 +61,24 @@ export async function countGifts(userId: number): Promise<number> {
  * @param userId The ID of the user.
  * @param gift The gift to create.
  * @returns The created gift.
- * @throws AppError 404 if the user has no person with the ID of the gift.
+ * @throws AppError 404 if the user has no person, or no event, with the IDs of the gift.
  */
 export async function insertGift(userId: number, gift: GiftInsert): Promise<Gift> {
     const query = `
-        INSERT INTO gifts (gift_name, gift_description, gift_year, price, link, people_id, user_id)
-        SELECT $1::varchar, $2::text, $3::integer, $4::numeric, $5::varchar, peoples.id, peoples.user_id
+        INSERT INTO gifts (
+            gift_name, gift_description, gift_year, price, link, is_purchased, purchase_date, event_id, people_id, user_id
+        )
+        SELECT
+            $1::varchar, $2::text, $3::integer, $4::numeric, $5::varchar, $6::boolean, $7::date, $8::integer,
+            peoples.id, peoples.user_id
         FROM peoples
-        WHERE peoples.id = $6 AND peoples.user_id = $7
+        WHERE peoples.id = $9 AND peoples.user_id = $10
+            AND ($8::integer IS NULL OR EXISTS (SELECT 1 FROM events WHERE events.id = $8 AND events.user_id = $10))
         RETURNING *;
     `;
-    const values = [gift.gift_name, gift.gift_description, gift.gift_year, gift.price, gift.link, gift.people_id, userId];
 
-    const rows = await Database.execute<GiftRow>({ text: query, values });
-    if (rows.length === 0) { throw new AppError("People not found", 404); }
+    const rows = await Database.execute<GiftRow>({ text: query, values: [...toValues(gift), userId] });
+    if (rows.length === 0) { throw new AppError("People or event not found", 404); }
 
     return toGift(rows[0]);
 }
@@ -84,24 +88,27 @@ export async function insertGift(userId: number, gift: GiftInsert): Promise<Gift
 /* UPDATE */
 /*========*/
 /**
- * Replaces the fields of a gift of a user, possibly moving it to another of its people.
+ * Replaces the fields of a gift of a user, possibly moving it to another of its people or of its events.
+ * The event is cast, because PostgreSQL cannot guess the type of a parameter from "IS NULL".
  * @param userId The ID of the user.
  * @param giftId The ID of the gift to update.
  * @param gift The new fields of the gift.
  * @returns The updated gift.
- * @throws AppError 404 if the user has no gift with this ID, or no person with the ID of the gift.
+ * @throws AppError 404 if the user has no gift with this ID, or no person or event with the IDs of the gift.
  */
 export async function updateGift(userId: number, giftId: number, gift: GiftUpdate): Promise<Gift> {
     const query = `
         UPDATE gifts
-        SET gift_name = $1, gift_description = $2, gift_year = $3, price = $4, link = $5, people_id = $6
-        WHERE id = $7 AND user_id = $8
-            AND EXISTS (SELECT 1 FROM peoples WHERE peoples.id = $6 AND peoples.user_id = $8)
+        SET
+            gift_name = $1, gift_description = $2, gift_year = $3, price = $4, link = $5,
+            is_purchased = $6, purchase_date = $7, event_id = $8, people_id = $9
+        WHERE id = $11 AND user_id = $10
+            AND EXISTS (SELECT 1 FROM peoples WHERE peoples.id = $9 AND peoples.user_id = $10)
+            AND ($8::integer IS NULL OR EXISTS (SELECT 1 FROM events WHERE events.id = $8 AND events.user_id = $10))
         RETURNING *;
     `;
-    const values = [gift.gift_name, gift.gift_description, gift.gift_year, gift.price, gift.link, gift.people_id, giftId, userId];
 
-    const rows = await Database.execute<GiftRow>({ text: query, values });
+    const rows = await Database.execute<GiftRow>({ text: query, values: [...toValues(gift), userId, giftId] });
     if (rows.length === 0) { throw new AppError("No gift updated", 404); }
 
     return toGift(rows[0]);
@@ -132,6 +139,25 @@ export async function deleteGift(userId: number, giftId: number): Promise<Gift> 
 /*===========*/
 /* UTILITIES */
 /*===========*/
+/**
+ * Lists the fields of a gift, as the parameters $1 to $9 of the queries that write it.
+ * @param gift The gift.
+ * @returns The parameters.
+ */
+function toValues(gift: GiftInsert): QueryValue[] {
+    return [
+        gift.gift_name,
+        gift.gift_description,
+        gift.gift_year,
+        gift.price,
+        gift.link,
+        gift.is_purchased,
+        gift.purchase_date,
+        gift.event_id,
+        gift.people_id,
+    ];
+}
+
 /**
  * Converts a row of the gifts table into a gift, with its price as a number.
  * @param row The row returned by PostgreSQL.

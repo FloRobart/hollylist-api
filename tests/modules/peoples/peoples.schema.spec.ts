@@ -1,4 +1,4 @@
-import { PeoplesInsertSchema, PeoplesSchema } from '../../../src/modules/peoples/peoples.schema';
+import { PeoplesInsertSchema, PeoplesSchema, PeoplesUpdateSchema } from '../../../src/modules/peoples/peoples.schema';
 
 
 
@@ -6,6 +6,11 @@ const VALID_PEOPLE_INSERT = {
     first_name: 'Alice',
     last_name: 'Martin',
     date_of_birth: '1990-05-12',
+    is_birth_year_known: true,
+    people_description: 'Taille M',
+    interests: ['Cuisine'],
+    dislikes: ['Chocolat noir'],
+    event_ids: [1, 2],
 };
 
 
@@ -24,7 +29,19 @@ describe('Peoples insert schema tests', () => {
             first_name: 'Alice',
             last_name: null,
             date_of_birth: null,
+            is_birth_year_known: true,
+            people_description: null,
+            interests: [],
+            dislikes: [],
+            event_ids: [],
         });
+    });
+
+
+    it('Trims what the person likes, and keeps it once', () => {
+        const people = PeoplesInsertSchema.parse({ ...VALID_PEOPLE_INSERT, interests: [' Cuisine ', 'Cuisine', 'Vélo'] });
+
+        expect(people.interests).toEqual(['Cuisine', 'Vélo']);
     });
 
 
@@ -54,6 +71,12 @@ describe('Peoples insert schema tests', () => {
             { ...VALID_PEOPLE_INSERT, date_of_birth: '1990-05-12T00:00:00.000Z' },
             { ...VALID_PEOPLE_INSERT, date_of_birth: '1899-12-31' },
             { ...VALID_PEOPLE_INSERT, date_of_birth: '3000-01-01' },
+            { ...VALID_PEOPLE_INSERT, people_description: 'a'.repeat(5001) },
+            { ...VALID_PEOPLE_INSERT, interests: 'Cuisine' },
+            { ...VALID_PEOPLE_INSERT, interests: [' '] },
+            { ...VALID_PEOPLE_INSERT, interests: ['a'.repeat(101)] },
+            { ...VALID_PEOPLE_INSERT, dislikes: Array.from({ length: 51 }, (_, index) => `Goût ${index}`) },
+            { ...VALID_PEOPLE_INSERT, event_ids: [0] },
             { last_name: 'Martin' },
         ];
 
@@ -66,13 +89,32 @@ describe('Peoples insert schema tests', () => {
 
 
 /**
+ * Schema of a person sent by the client, to replace an existing one
+ */
+describe('Peoples update schema tests', () => {
+    it('Accepts a complete person', () => {
+        expect(PeoplesUpdateSchema.parse(VALID_PEOPLE_INSERT)).toEqual(VALID_PEOPLE_INSERT);
+    });
+
+
+    it('Refuses a person without a field that a former version of the application does not know', () => {
+        for (const field of ['is_birth_year_known', 'interests', 'dislikes', 'event_ids']) {
+            expect(PeoplesUpdateSchema.safeParse({ ...VALID_PEOPLE_INSERT, [field]: undefined }).success).toBe(false);
+        }
+    });
+});
+
+
+
+/**
  * Schema of a person read from the database
  */
 describe('Peoples schema tests', () => {
     it('Accepts a row of the database, with its date of birth as a "YYYY-MM-DD" string', () => {
+        const { event_ids, ...people } = VALID_PEOPLE_INSERT;
         const row = {
             id: 1,
-            ...VALID_PEOPLE_INSERT,
+            ...people,
             user_id: 42,
             created_at: new Date(),
             updated_at: new Date(),

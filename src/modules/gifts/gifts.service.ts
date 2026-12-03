@@ -37,7 +37,7 @@ export async function selectGifts(userId: number): Promise<Gift[]> {
  * @param userId The ID of the user.
  * @param gift The gift to create.
  * @returns The created gift.
- * @throws AppError 403 if the user already has MAX_GIFTS_PER_USER gifts, 404 if the person is not one of its people.
+ * @throws AppError 403 if the user already has MAX_GIFTS_PER_USER gifts, 404 if the person or the event is not one of its own.
  */
 export async function insertGift(userId: number, gift: GiftInsert): Promise<Gift> {
     await checkGiftsLimit(userId);
@@ -56,7 +56,7 @@ export async function insertGift(userId: number, gift: GiftInsert): Promise<Gift
  * @param giftId The ID of the gift to update.
  * @param gift The new fields of the gift.
  * @returns The updated gift.
- * @throws AppError 404 if the user has no gift with this ID, or no person with the ID of the gift.
+ * @throws AppError 404 if the user has no gift with this ID, or no person or event with the IDs of the gift.
  */
 export async function updateGift(userId: number, giftId: number, gift: GiftUpdate): Promise<Gift> {
     const updatedGift = await GiftsRepository.updateGift(userId, giftId, gift);

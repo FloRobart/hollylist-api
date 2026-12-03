@@ -12,7 +12,10 @@ const GIFT_INSERT: GiftInsert = {
     gift_year: 2026,
     price: 24.99,
     link: null,
+    is_purchased: false,
+    purchase_date: null,
     people_id: 3,
+    event_id: null,
 };
 
 const GIFT_ROW: Gift = {

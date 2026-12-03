@@ -22,7 +22,7 @@
 
 # Présentation
 
-HollyList est une application qui permet de gérer facilement les cadeaux à offrir à ses proches : la liste de ses proches, et pour chacun les cadeaux de chaque année, avec leur prix.
+HollyList est une application qui réunit tout ce qui concerne ses proches : ce qu'ils aiment, les événements à ne pas oublier, les idées et les cadeaux. Elle prévient 1 mois et 1 semaine avant chaque événement, pour avoir le temps de trouver un cadeau.
 
 Ce dépôt est son API REST. Elle ne contient rien sur la base de données, qui vit dans `hollylist-database` (migrations, image de migrations, rôle de l'API), ni sur l'authentification, assurée par [Floraccess](https://github.com/FloRobart/FlorAccess_server).
 
@@ -35,20 +35,63 @@ Ce dépôt est son API REST. Elle ne contient rien sur la base de données, qui 
 | `PUT /peoples/:id` | Modifier un proche |
 | `DELETE /peoples/:id` | Supprimer un proche, avec tous ses cadeaux |
 | `GET /gifts` | Les cadeaux de l'utilisateur, pour tous ses proches |
-| `POST /gifts` | Ajouter un cadeau à un proche |
+| `POST /gifts` | Ajouter un cadeau, ou une simple idée, à un proche |
 | `PUT /gifts/:id` | Modifier un cadeau, ou le passer à un autre proche |
 | `DELETE /gifts/:id` | Supprimer un cadeau |
+| `GET /events` | Les événements de l'utilisateur, avec leur prochaine date pour chaque proche |
+| `POST /events` | Ajouter un événement |
+| `PUT /events/:id` | Modifier un événement, et les proches qu'il concerne |
+| `DELETE /events/:id` | Supprimer un événement (ses cadeaux sont gardés) |
+| `GET /reminders` | Les rappels à venir, pour un appareil qui programme lui-même ses notifications |
+| `GET /push_subscriptions/public_key` | La clé dont un navigateur a besoin pour s'abonner aux rappels |
+| `POST /push_subscriptions` | Abonner un navigateur aux rappels |
+| `DELETE /push_subscriptions` | Désabonner un navigateur |
+| `GET /app_lock` | Savoir si l'utilisateur a choisi son code |
+| `POST /app_lock` | Choisir le code, la première fois |
+| `POST /app_lock/verify` | Vérifier le code saisi |
+| `PUT /app_lock` | Changer le code (le code actuel est demandé) |
+| `DELETE /app_lock` | Oublier le code, juste après une connexion par email |
 
 Une liste vide est renvoyée en `200` avec `[]`. En développement, toute la documentation est sur `/api-docs` (Swagger).
+
+## Événements
+
+- **L'API calcule toutes les dates**, pour que l'application web et l'application Android disent la même chose. Le fuseau horaire est dans `TIME_ZONE`.
+- **Types de l'agenda** (Noël, Saint-Valentin, Pâques, fêtes des mères, des pères, des grands-mères et des grands-pères) : la date est celle du calendrier français, chaque année.
+- **Anniversaire** : un seul événement par utilisateur, dont la date est celle de chaque proche. Sans date de naissance, l'anniversaire est sans date.
+- **Autres types** (mariage, naissance, crémaillère, départ à la retraite...) : la date est choisie, ou laissée vide tant que personne ne la connaît. Ils ont lieu une fois, ou chaque année.
+- Un nouvel utilisateur commence avec « Anniversaire » et « Noël ». « Anniversaire » ne se supprime pas.
+
+## Cadeaux
+
+Un cadeau **sans année et sans achat** est une **idée**. Avec un événement et une année, c'est un cadeau prévu. La date d'achat peut être dans le futur : l'achat est alors seulement prévu, et `is_purchased` dit s'il est fait.
+
+## Rappels
+
+Chaque événement daté est annoncé **1 mois et 1 semaine avant**, sans jamais nommer un cadeau : l'écran peut être vu par la personne à qui il est destiné.
+
+- **Navigateurs** : la tâche `src/core/cron/send_reminders.job.ts` cherche les rappels à envoyer toutes les heures, entre 9 h et 21 h, et les envoie avec [Web Push](https://developer.mozilla.org/fr/docs/Web/API/Push_API). La table `sent_reminders` évite tout doublon. Un rappel manqué, parce que l'API était arrêtée, est rattrapé pendant 3 jours.
+- **Android** : l'application lit `GET /reminders` et programme elle-même ses notifications, sans aucun service de Google.
+
+Sans `WEB_PUSH_PRIVATE_KEY`, l'API fonctionne mais n'envoie aucun rappel aux navigateurs.
+
+## Code de l'application
+
+Le code à 4 chiffres est le même sur tous les appareils de l'utilisateur. Seule son empreinte (scrypt, avec un sel) est dans la base.
+
+- Après **5 codes faux** de suite, tous les codes sont refusés pendant **5 minutes**. Chaque essai est compté avant d'être vérifié : envoyer beaucoup d'essais en même temps ne sert à rien.
+- **Code oublié** : il ne peut être effacé que dans les 15 minutes après une connexion par email. L'API lit cette date dans le JWT (`session_started_at`), que Floraccess vient de vérifier.
 
 # Sécurité
 
 - **L'utilisateur vient toujours de Floraccess.** Chaque requête envoie le JWT à Floraccess (`GET /users`, 5 secondes au plus), et l'API ne lit jamais d'utilisateur dans le corps de la requête.
-- **Un utilisateur n'atteint que ses propres données.** Chaque requête SQL filtre sur son `user_id`. Un cadeau ne peut être rattaché qu'à un proche du même utilisateur : la requête le vérifie, et la base le garantit une seconde fois par une clé étrangère sur `(people_id, user_id)`.
+- **Un utilisateur n'atteint que ses propres données.** Chaque requête SQL filtre sur son `user_id`. Un cadeau ne peut être rattaché qu'à un proche et à un événement du même utilisateur : la requête le vérifie, et la base le garantit une seconde fois par des clés étrangères sur `(people_id, user_id)` et `(event_id, user_id)`.
 - **Le rôle de base de données de l'API ne peut que lire et écrire des lignes.** Une injection SQL ne pourrait ni modifier le schéma ni toucher aux migrations. Toutes les requêtes sont paramétrées.
 - **Les entrées sont validées par zod**, et les sorties aussi, avant d'être envoyées. Les messages d'erreur inattendus ne sont jamais renvoyés au client.
-- **Limites** : un nombre de requêtes par IP, 500 proches et 10 000 cadeaux par utilisateur, pour qu'un seul compte ne puisse pas remplir la base.
-- **En production** : image sans shell ni npm, système de fichiers en lecture seule, utilisateur non-root, aucun port publié (Traefik seul l'atteint), mot de passe de la base lu depuis un secret Docker, Swagger désactivé, en-têtes de sécurité (Helmet).
+- **Les navigateurs abonnés ne peuvent pas faire appeler n'importe quel serveur par l'API.** Seules les adresses des services push de Chrome, Firefox, Safari et Edge sont acceptées.
+- **Une ancienne version de l'application ne peut pas effacer ce qu'elle ne connaît pas.** Les champs récents sont obligatoires dans les `PUT` : elle reçoit une erreur `400`, au lieu de vider ces champs sans le savoir.
+- **Limites** : un nombre de requêtes par IP, 500 proches, 1 000 événements, 10 000 cadeaux et 50 navigateurs par utilisateur, pour qu'un seul compte ne puisse pas remplir la base.
+- **En production** : image sans shell ni npm, système de fichiers en lecture seule, utilisateur non-root, aucun port publié (Traefik seul l'atteint), mot de passe de la base et clé des notifications lus depuis des secrets Docker, Swagger désactivé, en-têtes de sécurité (Helmet).
 
 Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 
@@ -58,6 +101,7 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 - Framework : [ExpressJS](https://www.npmjs.com/package/express) 5
 - Validation : [zod](https://zod.dev/)
 - Base de données : [PostgreSQL](https://www.postgresql.org/) 18, avec [node postgres](https://www.npmjs.com/package/pg)
+- Notifications : [web-push](https://www.npmjs.com/package/web-push)
 - Tests : [Jest](https://jestjs.io/)
 - Déploiement : [Docker](https://www.docker.com/), images [Docker Hardened Images](https://www.docker.com/products/hardened-images/)
 
@@ -108,7 +152,10 @@ La CI ([Github-ci](https://github.com/FloRobart/github-ci)) lance `lint`, `forma
 
 L'API est déployée par `hollylist-wrapper`, avec la base, les migrations, l'application web et Traefik : voir son README. Elle se connecte avec le rôle `hollylist_api`, jamais avec le propriétaire de la base.
 
-Le [docker-compose.yml](docker-compose.yml) de ce dépôt est celui de production : il ne publie aucun port et lit son mot de passe dans `secrets/db_password`.
+Le [docker-compose.yml](docker-compose.yml) de ce dépôt est celui de production : il ne publie aucun port, et lit deux secrets :
+
+- `secrets/db_password` : le mot de passe de la base ;
+- `secrets/web_push_private_key` : la clé privée qui signe les rappels envoyés aux navigateurs. `hollylist-wrapper` la crée. ⚠️ Changer cette clé désabonne tous les navigateurs.
 
 # Auteur
 

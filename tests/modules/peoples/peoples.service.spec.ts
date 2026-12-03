@@ -10,11 +10,22 @@ const PEOPLE_INSERT: PeopleInsert = {
     first_name: 'Alice',
     last_name: 'Martin',
     date_of_birth: '1990-05-12',
+    is_birth_year_known: true,
+    people_description: 'Taille M',
+    interests: ['Cuisine'],
+    dislikes: ['Chocolat noir'],
+    event_ids: [1, 2],
 };
 
 const PEOPLE_ROW: People = {
     id: 1,
-    ...PEOPLE_INSERT,
+    first_name: 'Alice',
+    last_name: 'Martin',
+    date_of_birth: '1990-05-12',
+    is_birth_year_known: true,
+    people_description: 'Taille M',
+    interests: ['Cuisine'],
+    dislikes: ['Chocolat noir'],
     user_id: USER_ID,
     created_at: new Date('2026-11-01T10:00:00.000Z'),
     updated_at: new Date('2026-11-01T10:00:00.000Z'),
