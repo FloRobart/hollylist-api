@@ -1,11 +1,7 @@
 import { z } from "zod";
-import { CalendarDateSchema, DatabaseIdSchema, nullableTextSchema } from "../../core/schemas/common.schema";
+import { CalendarDateSchema, DatabaseIdSchema, nullableTextSchema, PriceSchema } from "../../core/schemas/common.schema";
 
 
-
-/* Largest price that fits in the NUMERIC(12, 2) column of the database: beyond it, PostgreSQL
-   refuses the row, and the client would get a 500 instead of a 400 */
-const MAX_PRICE = 9_999_999_999.99;
 
 /* Years accepted from the client for a gift */
 const MIN_GIFT_YEAR = 1900;
@@ -54,7 +50,7 @@ export const GiftsInsertSchema = z.object({
     gift_name: z.string().trim().min(1).max(255),
     gift_description: nullableTextSchema(2000),
     gift_year: z.int().min(MIN_GIFT_YEAR).max(MAX_GIFT_YEAR).nullable().default(null),
-    price: z.number().min(0).max(MAX_PRICE).default(0),
+    price: PriceSchema,
     link: nullableTextSchema(2048),
     is_purchased: z.boolean().default(false),
     purchase_date: CalendarDateSchema.nullable().default(null),

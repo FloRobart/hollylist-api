@@ -1,0 +1,75 @@
+import { Database } from '../../../src/core/models/Database.model';
+import * as SharedWishlistsRepository from '../../../src/modules/shared_wishlists/shared_wishlists.repository';
+
+
+
+const SHARE_TOKEN = 'q3Xv9dK2pL0sT8wYbN4mZ1cR7eF6gH5jA2uI9oP3kQx';
+const WISH_ID = 5;
+const KEY_HASH = 'a'.repeat(64);
+
+
+
+/**
+ * Shared wishlists repository tests: the link of a user only reaches the wishes of this user.
+ */
+describe('Shared wishlists repository tests', () => {
+    let executeMock: jest.SpyInstance;
+
+
+    beforeEach(() => {
+        executeMock = jest.spyOn(Database, 'execute').mockResolvedValue([]);
+    });
+
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+
+    it('Never selects the user nor the hash of the key of a reservation', async () => {
+        executeMock.mockResolvedValue([{ id: WISH_ID, price: '29.90', is_reserved: false, reserved_by: null }]);
+
+        const wishes = await SharedWishlistsRepository.selectSharedWishes(42);
+        await SharedWishlistsRepository.selectSharedWish(SHARE_TOKEN, WISH_ID);
+
+        expect(wishes[0].price).toBe(29.9);
+        for (const [query] of executeMock.mock.calls) {
+            const selectedColumns = query.text.split('FROM')[0];
+
+            expect(selectedColumns).not.toContain('*');
+            expect(selectedColumns).not.toContain('user_id');
+            expect(query.text).not.toContain('reservation_key_hash');
+        }
+    });
+
+
+    it('Looks for a wish through the token of the link', async () => {
+        await expect(SharedWishlistsRepository.selectSharedWish(SHARE_TOKEN, WISH_ID)).resolves.toBeNull();
+
+        const query = executeMock.mock.calls[0][0];
+        expect(query.text).toContain('WHERE wishlist_shares.share_token = $1 AND wishes.id = $2');
+        expect(query.values).toEqual([SHARE_TOKEN, WISH_ID]);
+    });
+
+
+    it('Reserves a wish only through the token of the link, at most once', async () => {
+        await expect(SharedWishlistsRepository.insertReservation(SHARE_TOKEN, WISH_ID, 'Mamie', KEY_HASH)).resolves.toBe(false);
+
+        const query = executeMock.mock.calls[0][0];
+        expect(query.text).toContain('WHERE wishlist_shares.share_token = $1 AND wishes.id = $2');
+        expect(query.text).toContain('ON CONFLICT DO NOTHING');
+        expect(query.values).toEqual([SHARE_TOKEN, WISH_ID, 'Mamie', KEY_HASH]);
+    });
+
+
+    it('Cancels a reservation only with the token of the link and the key of the reservation', async () => {
+        executeMock.mockResolvedValue([{ wish_id: WISH_ID }]);
+
+        await expect(SharedWishlistsRepository.deleteReservation(SHARE_TOKEN, WISH_ID, KEY_HASH)).resolves.toBe(true);
+
+        const query = executeMock.mock.calls[0][0];
+        expect(query.text).toContain('wishlist_shares.share_token = $1');
+        expect(query.text).toContain('wish_reservations.reservation_key_hash = $3');
+        expect(query.values).toEqual([SHARE_TOKEN, WISH_ID, KEY_HASH]);
+    });
+});
