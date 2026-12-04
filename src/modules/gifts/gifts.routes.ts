@@ -59,7 +59,7 @@ router.get('/', GiftsController.selectGifts);
  *     tags:
  *       - Gifts
  *     summary: Create a gift for a person of the authenticated user
- *     description: Create a gift for one of the people of the authenticated user. Empty texts are stored as null.
+ *     description: Create a gift for one of the people of the authenticated user. Empty texts are stored as null. A gift without event nor year is only an idea.
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -94,7 +94,7 @@ router.get('/', GiftsController.selectGifts);
  *             schema:
  *               $ref: '#/components/schemas/error403'
  *       404:
- *         description: The person of the gift is not one of the people of the user.
+ *         description: The person of the gift is not one of the people of the user, or its event is not one of its events.
  *         content:
  *           application/json:
  *             schema:
@@ -119,7 +119,7 @@ router.post('/', bodyValidator(GiftsInsertSchema), GiftsController.insertGift);
  *     tags:
  *       - Gifts
  *     summary: Update a gift of the authenticated user
- *     description: Replace every field of a gift of the authenticated user. The gift can move to another of its people.
+ *     description: Replace every field of a gift of the authenticated user. The gift can move to another of its people or of its events.
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -155,7 +155,7 @@ router.post('/', bodyValidator(GiftsInsertSchema), GiftsController.insertGift);
  *             schema:
  *               $ref: '#/components/schemas/error401'
  *       404:
- *         description: The user has no gift with this ID, or the person of the gift is not one of its people.
+ *         description: The user has no gift with this ID, or the person or the event of the gift is not one of its own.
  *         content:
  *           application/json:
  *             schema:

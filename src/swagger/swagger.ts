@@ -14,6 +14,9 @@
  *     error404:
  *       type: string
  *       example: "No gift deleted"
+ *     error409:
+ *       type: string
+ *       example: "This event already exists"
  *     error429:
  *       type: object
  *       required:

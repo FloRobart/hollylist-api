@@ -7,6 +7,7 @@ import { GiftInsert } from '../../../src/modules/gifts/gifts.types';
 const USER_ID = 42;
 const GIFT_ID = 5;
 const PEOPLE_ID = 3;
+const EVENT_ID = 7;
 
 const GIFT: GiftInsert = {
     gift_name: 'Puzzle',
@@ -14,13 +15,16 @@ const GIFT: GiftInsert = {
     gift_year: 2026,
     price: 24.99,
     link: null,
+    is_purchased: true,
+    purchase_date: '2026-12-02',
     people_id: PEOPLE_ID,
+    event_id: EVENT_ID,
 };
 
 
 
 /**
- * Gifts repository tests: a user only reaches its own gifts, and only gives gifts to its own people.
+ * Gifts repository tests: a user only reaches its own gifts, people and events.
  */
 describe('Gifts repository tests', () => {
     let executeMock: jest.SpyInstance;
@@ -45,31 +49,32 @@ describe('Gifts repository tests', () => {
     });
 
 
-    it('Creates a gift only for a person of the user', async () => {
+    it('Creates a gift only for a person and an event of the user', async () => {
         await GiftsRepository.insertGift(USER_ID, GIFT);
 
         const query = executeMock.mock.calls[0][0];
         expect(query.text).toContain('FROM peoples');
-        expect(query.text).toContain('WHERE peoples.id = $6 AND peoples.user_id = $7');
-        expect(query.values.slice(-2)).toEqual([PEOPLE_ID, USER_ID]);
+        expect(query.text).toContain('WHERE peoples.id = $9 AND peoples.user_id = $10');
+        expect(query.text).toContain('SELECT 1 FROM events WHERE events.id = $8 AND events.user_id = $10');
+        expect(query.values.slice(-3)).toEqual([EVENT_ID, PEOPLE_ID, USER_ID]);
     });
 
 
-    it('Answers 404 when the person is not one of the people of the user', async () => {
+    it('Answers 404 when the person or the event is not one of the user', async () => {
         executeMock.mockResolvedValue([]);
 
         await expect(GiftsRepository.insertGift(USER_ID, GIFT)).rejects.toMatchObject({ httpStatus: 404 });
     });
 
 
-    it('Updates a gift only if it belongs to the user, and only towards a person of the user', async () => {
+    it('Updates a gift only if it belongs to the user, and only towards a person and an event of the user', async () => {
         await GiftsRepository.updateGift(USER_ID, GIFT_ID, GIFT);
 
         const query = executeMock.mock.calls[0][0];
-        expect(query.text).toContain('WHERE id = $7 AND user_id = $8');
-        expect(query.text).toContain('SELECT 1 FROM peoples WHERE peoples.id = $6 AND peoples.user_id = $8');
-        expect(query.values[5]).toBe(PEOPLE_ID);
-        expect(query.values.slice(-2)).toEqual([GIFT_ID, USER_ID]);
+        expect(query.text).toContain('WHERE id = $11 AND user_id = $10');
+        expect(query.text).toContain('SELECT 1 FROM peoples WHERE peoples.id = $9 AND peoples.user_id = $10');
+        expect(query.text).toContain('SELECT 1 FROM events WHERE events.id = $8 AND events.user_id = $10');
+        expect(query.values.slice(-4)).toEqual([EVENT_ID, PEOPLE_ID, USER_ID, GIFT_ID]);
     });
 
 

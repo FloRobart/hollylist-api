@@ -59,7 +59,7 @@ router.get('/', PeoplesController.selectPeoples);
  *     tags:
  *       - Peoples
  *     summary: Create a person for the authenticated user
- *     description: Create a person for the authenticated user. An empty last name is stored as null.
+ *     description: Create a person for the authenticated user, and link it to its events. Empty texts are stored as null.
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -113,7 +113,7 @@ router.post('/', bodyValidator(PeoplesInsertSchema), PeoplesController.insertPeo
  *     tags:
  *       - Peoples
  *     summary: Update a person of the authenticated user
- *     description: Replace every field of a person of the authenticated user.
+ *     description: Replace every field of a person of the authenticated user, and its events.
  *     security:
  *       - bearerAuth: []
  *     parameters:

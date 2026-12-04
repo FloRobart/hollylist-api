@@ -23,11 +23,16 @@ export interface IDatabase {
 }
 
 /**
+ * Value of a parameter of a query. The arrays are the ones of PostgreSQL (TEXT[], INTEGER[]).
+ */
+export type QueryValue = string | number | boolean | null | string[] | number[];
+
+/**
  * Query type representing a database query with text and optional values.
  */
 export type Query = {
     text: string;
-    values: (string | number | boolean | null)[] | undefined;
+    values: QueryValue[] | undefined;
 };
 
 /**

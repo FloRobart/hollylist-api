@@ -14,7 +14,10 @@
  *         - gift_year
  *         - price
  *         - link
+ *         - is_purchased
+ *         - purchase_date
  *         - people_id
+ *         - event_id
  *         - user_id
  *         - created_at
  *         - updated_at
@@ -40,8 +43,22 @@
  *           type: string
  *           nullable: true
  *           example: "https://example.com/puzzle"
+ *         is_purchased:
+ *           type: boolean
+ *           example: true
+ *         purchase_date:
+ *           type: string
+ *           format: date
+ *           nullable: true
+ *           description: When the gift was purchased, or will be
+ *           example: "2026-12-05"
  *         people_id:
  *           type: integer
+ *           example: 1
+ *         event_id:
+ *           type: integer
+ *           nullable: true
+ *           description: The event the gift is given for
  *           example: 1
  *         user_id:
  *           type: integer
@@ -99,9 +116,24 @@
  *           maxLength: 2048
  *           description: Empty or missing means no link
  *           example: "https://example.com/puzzle"
+ *         is_purchased:
+ *           type: boolean
+ *           description: false when missing
+ *           example: true
+ *         purchase_date:
+ *           type: string
+ *           format: date
+ *           nullable: true
+ *           description: From 1900-01-01 to 2200-12-31. In the future, the purchase is only planned. Missing means no date
+ *           example: "2026-12-05"
  *         people_id:
  *           type: integer
  *           description: One of the people of the user
+ *           example: 1
+ *         event_id:
+ *           type: integer
+ *           nullable: true
+ *           description: One of the events of the user. Missing means no event
  *           example: 1
  */
 
@@ -114,5 +146,11 @@
  * components:
  *   schemas:
  *     GiftsUpdate:
- *       $ref: '#/components/schemas/GiftsInsert'
+ *       allOf:
+ *         - $ref: '#/components/schemas/GiftsInsert'
+ *         - type: object
+ *           required:
+ *             - is_purchased
+ *             - purchase_date
+ *             - event_id
  */

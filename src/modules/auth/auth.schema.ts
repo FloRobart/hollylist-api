@@ -12,6 +12,18 @@ import z from "zod";
 export const AuthorizationHeaderSchema = z.string().trim().regex(/^Bearer\s[a-zA-Z0-9-_]+\.[a-zA-Z0-9-_]+\.[a-zA-Z0-9-_]+$/);
 
 
+/*=========*/
+/* Session */
+/*=========*/
+/**
+ * Schema of the claims of a JWT of Floraccess that describe its session.
+ * The time is in milliseconds, and stays the one of the login when the JWT is renewed.
+ */
+export const SessionClaimsSchema = z.object({
+    session_started_at: z.number(),
+});
+
+
 /*======*/
 /* User */
 /*======*/
