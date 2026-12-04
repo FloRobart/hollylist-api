@@ -1,11 +1,12 @@
 import { AppError } from "../../core/models/AppError.model";
-import { Database } from "../../core/models/Database.model";
+import { Database, QueryValue } from "../../core/models/Database.model";
 import { People, PeopleInsert, PeopleUpdate } from "./peoples.types";
 
 
 
 /*
- * Every query names the user: a user only ever reaches its own people.
+ * Every query names the user: a user only ever reaches its own people, and can only link them to
+ * its own events. The database checks it a second time, with the foreign keys of event_peoples.
  * Database.execute already turns any failure into an AppError, without revealing the database.
  */
 
@@ -44,7 +45,7 @@ export async function countPeoples(userId: number): Promise<number> {
 /* INSERT */
 /*========*/
 /**
- * Creates a person for a user.
+ * Creates a person for a user, and links it to its events.
  * @param userId The ID of the user.
  * @param people The person to create.
  * @returns The created person.
@@ -52,13 +53,23 @@ export async function countPeoples(userId: number): Promise<number> {
  */
 export async function insertPeople(userId: number, people: PeopleInsert): Promise<People> {
     const query = `
-        INSERT INTO peoples (first_name, last_name, date_of_birth, user_id)
-        VALUES ($1, $2, $3, $4)
-        RETURNING *;
+        WITH inserted_people AS (
+            INSERT INTO peoples (
+                first_name, last_name, date_of_birth, is_birth_year_known, people_description, interests, dislikes, user_id
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING *
+        ), added_events AS (
+            INSERT INTO event_peoples (event_id, people_id, user_id)
+            SELECT events.id, inserted_people.id, inserted_people.user_id
+            FROM inserted_people
+            JOIN events ON events.user_id = inserted_people.user_id
+            WHERE events.id = ANY ($9)
+        )
+        SELECT * FROM inserted_people;
     `;
-    const values = [people.first_name, people.last_name, people.date_of_birth, userId];
 
-    const rows = await Database.execute<People>({ text: query, values });
+    const rows = await Database.execute<People>({ text: query, values: [...toValues(people), userId, people.event_ids] });
     if (rows.length === 0) { throw new AppError("No people inserted", 500); }
 
     return rows[0];
@@ -69,7 +80,7 @@ export async function insertPeople(userId: number, people: PeopleInsert): Promis
 /* UPDATE */
 /*========*/
 /**
- * Replaces the fields of a person of a user.
+ * Replaces the fields of a person of a user, and its events.
  * @param userId The ID of the user.
  * @param peopleId The ID of the person to update.
  * @param people The new fields of the person.
@@ -78,14 +89,29 @@ export async function insertPeople(userId: number, people: PeopleInsert): Promis
  */
 export async function updatePeople(userId: number, peopleId: number, people: PeopleUpdate): Promise<People> {
     const query = `
-        UPDATE peoples
-        SET first_name = $1, last_name = $2, date_of_birth = $3
-        WHERE id = $4 AND user_id = $5
-        RETURNING *;
+        WITH updated_people AS (
+            UPDATE peoples
+            SET
+                first_name = $1, last_name = $2, date_of_birth = $3, is_birth_year_known = $4,
+                people_description = $5, interests = $6, dislikes = $7
+            WHERE id = $10 AND user_id = $8
+            RETURNING *
+        ), removed_events AS (
+            DELETE FROM event_peoples
+            USING updated_people
+            WHERE event_peoples.people_id = updated_people.id AND event_peoples.event_id <> ALL ($9)
+        ), added_events AS (
+            INSERT INTO event_peoples (event_id, people_id, user_id)
+            SELECT events.id, updated_people.id, updated_people.user_id
+            FROM updated_people
+            JOIN events ON events.user_id = updated_people.user_id
+            WHERE events.id = ANY ($9)
+            ON CONFLICT DO NOTHING
+        )
+        SELECT * FROM updated_people;
     `;
-    const values = [people.first_name, people.last_name, people.date_of_birth, peopleId, userId];
 
-    const rows = await Database.execute<People>({ text: query, values });
+    const rows = await Database.execute<People>({ text: query, values: [...toValues(people), userId, people.event_ids, peopleId] });
     if (rows.length === 0) { throw new AppError("No people updated", 404); }
 
     return rows[0];
@@ -109,4 +135,26 @@ export async function deletePeople(userId: number, peopleId: number): Promise<Pe
     if (rows.length === 0) { throw new AppError("No people deleted", 404); }
 
     return rows[0];
+}
+
+
+
+/*===========*/
+/* UTILITIES */
+/*===========*/
+/**
+ * Lists the fields of a person, as the parameters $1 to $7 of the queries that write it.
+ * @param people The person.
+ * @returns The parameters.
+ */
+function toValues(people: PeopleInsert): QueryValue[] {
+    return [
+        people.first_name,
+        people.last_name,
+        people.date_of_birth,
+        people.is_birth_year_known,
+        people.people_description,
+        people.interests,
+        people.dislikes,
+    ];
 }

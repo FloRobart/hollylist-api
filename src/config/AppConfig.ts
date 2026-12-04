@@ -29,6 +29,14 @@ interface AppConfigInterface {
     /* Maximum wait for an answer of the authentication server, in milliseconds */
     readonly auth_request_timeout: number;
 
+    /* Reminders */
+    /* Time zone of the users: it tells which day it is, and when the reminders are sent */
+    readonly time_zone: string;
+    /* Private key of the API, as 32 bytes in base64url. Empty: no notification is sent to the browsers */
+    readonly web_push_private_key: string;
+    /* Address given to the push services of the browsers, to reach whoever runs this API: "mailto:" or "https:" */
+    readonly web_push_contact: string;
+
     /* CORS */
     readonly corsOptions: {
         origin: string[];
@@ -78,6 +86,11 @@ const config: AppConfigInterface = {
     auth_app_url: process.env.AUTH_APP_URL || 'http://localhost:26001',
     /* Without a limit, a slow authentication server would keep every request of the API waiting */
     auth_request_timeout: 5000,
+
+    /* Reminders */
+    time_zone: process.env.TIME_ZONE || 'Europe/Paris',
+    web_push_private_key: readSecret('WEB_PUSH_PRIVATE_KEY'),
+    web_push_contact: process.env.WEB_PUSH_CONTACT || 'https://github.com/FloRobart/hollylist-api',
 
     /* CORS */
     corsOptions: {

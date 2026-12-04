@@ -13,6 +13,10 @@ import { defaultRouteHandler } from './core/middlewares/default_route.middleware
 import { authorizationValidator } from './core/middlewares/validators/auth_validator.middleware';
 import peoplesRoutes from './modules/peoples/peoples.routes';
 import giftsRoutes from './modules/gifts/gifts.routes';
+import eventsRoutes from './modules/events/events.routes';
+import remindersRoutes from './modules/reminders/reminders.routes';
+import pushSubscriptionsRoutes from './modules/push_subscriptions/push_subscriptions.routes';
+import appLockRoutes from './modules/app_lock/app_lock.routes';
 
 
 
@@ -103,6 +107,18 @@ app.use('/peoples', peoplesRoutes);
 
 /* Gifts routes */
 app.use('/gifts', giftsRoutes);
+
+/* Events routes */
+app.use('/events', eventsRoutes);
+
+/* Reminders routes */
+app.use('/reminders', remindersRoutes);
+
+/* Push subscriptions routes */
+app.use('/push_subscriptions', pushSubscriptionsRoutes);
+
+/* App lock routes */
+app.use('/app_lock', appLockRoutes);
 
 
 /* Default Route Handler (404) */

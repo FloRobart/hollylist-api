@@ -36,6 +36,10 @@ const PEOPLE_ROW = {
     first_name: 'Alice',
     last_name: null,
     date_of_birth: '1990-05-12',
+    is_birth_year_known: true,
+    people_description: null,
+    interests: ['Cuisine'],
+    dislikes: [],
     user_id: 42,
     created_at: new Date('2026-11-01T10:00:00.000Z'),
     updated_at: new Date('2026-11-01T10:00:00.000Z'),
@@ -122,7 +126,7 @@ describe('Application tests', () => {
         expect(response.status).toBe(201);
         const insertQuery = executeMock.mock.calls[1][0];
         expect(insertQuery.text).toContain('INSERT INTO peoples');
-        expect(insertQuery.values).toEqual(['Alice', null, null, USER_FROM_AUTHENTICATION_SERVER.id]);
+        expect(insertQuery.values).toEqual(['Alice', null, null, true, null, [], [], USER_FROM_AUTHENTICATION_SERVER.id, []]);
     });
 
 
@@ -130,6 +134,24 @@ describe('Application tests', () => {
         const response = await sendJson('POST', '/gifts', { gift_name: '', people_id: 'abc' });
 
         expect(response.status).toBe(400);
+        expect(executeMock).not.toHaveBeenCalled();
+    });
+
+
+    it('Never answers the hash of the code of the application', async () => {
+        executeMock.mockResolvedValue([{ code_hash: 'scrypt$16384$8$1$c2FsdA==$a2V5', failed_attempts: 0, blocked_until: null }]);
+
+        const response = await fetch(`${baseUrl}/app_lock`, { headers: { Authorization: AUTHORIZATION_HEADER } });
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ is_code_set: true });
+    });
+
+
+    it('Refuses with 403 to forget the code of the application without a recent login', async () => {
+        const response = await sendJson('DELETE', '/app_lock', {});
+
+        expect(response.status).toBe(403);
         expect(executeMock).not.toHaveBeenCalled();
     });
 

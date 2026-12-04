@@ -12,12 +12,17 @@ const PEOPLE: PeopleInsert = {
     first_name: 'Alice',
     last_name: null,
     date_of_birth: '1990-05-12',
+    is_birth_year_known: true,
+    people_description: 'Taille M',
+    interests: ['Cuisine'],
+    dislikes: ['Chocolat noir'],
+    event_ids: [1, 2],
 };
 
 
 
 /**
- * Peoples repository tests: a user only reaches its own people.
+ * Peoples repository tests: a user only reaches its own people and events.
  */
 describe('Peoples repository tests', () => {
     let executeMock: jest.SpyInstance;
@@ -44,9 +49,18 @@ describe('Peoples repository tests', () => {
         await PeoplesRepository.insertPeople(USER_ID, PEOPLE);
 
         expect(executeMock).toHaveBeenCalledWith({
-            text: expect.stringContaining('INSERT INTO peoples (first_name, last_name, date_of_birth, user_id)'),
-            values: ['Alice', null, '1990-05-12', USER_ID],
+            text: expect.stringContaining('INSERT INTO peoples'),
+            values: ['Alice', null, '1990-05-12', true, 'Taille M', ['Cuisine'], ['Chocolat noir'], USER_ID, [1, 2]],
         });
+    });
+
+
+    it('Links a person only to the events of the same user', async () => {
+        await PeoplesRepository.insertPeople(USER_ID, PEOPLE);
+        await PeoplesRepository.updatePeople(USER_ID, PEOPLE_ID, PEOPLE);
+
+        expect(executeMock.mock.calls[0][0].text).toContain('JOIN events ON events.user_id = inserted_people.user_id');
+        expect(executeMock.mock.calls[1][0].text).toContain('JOIN events ON events.user_id = updated_people.user_id');
     });
 
 
@@ -54,8 +68,8 @@ describe('Peoples repository tests', () => {
         await PeoplesRepository.updatePeople(USER_ID, PEOPLE_ID, PEOPLE);
 
         const query = executeMock.mock.calls[0][0];
-        expect(query.text).toContain('WHERE id = $4 AND user_id = $5');
-        expect(query.values.slice(-2)).toEqual([PEOPLE_ID, USER_ID]);
+        expect(query.text).toContain('WHERE id = $10 AND user_id = $8');
+        expect(query.values.slice(-3)).toEqual([USER_ID, [1, 2], PEOPLE_ID]);
     });
 
 
