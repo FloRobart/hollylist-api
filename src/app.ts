@@ -17,6 +17,9 @@ import eventsRoutes from './modules/events/events.routes';
 import remindersRoutes from './modules/reminders/reminders.routes';
 import pushSubscriptionsRoutes from './modules/push_subscriptions/push_subscriptions.routes';
 import appLockRoutes from './modules/app_lock/app_lock.routes';
+import wishesRoutes from './modules/wishes/wishes.routes';
+import wishlistShareRoutes from './modules/wishlist_share/wishlist_share.routes';
+import sharedWishlistsRoutes from './modules/shared_wishlists/shared_wishlists.routes';
 
 
 
@@ -90,6 +93,11 @@ if (AppConfig.app_env.includes('dev')) {
 }
 
 
+/* Shared wishlists: opened by the relatives of a user with a secret link, without session.
+   Before the authentication middleware, which would refuse them. */
+app.use('/shared_wishlists', morgan(AppConfig.log_format), sharedWishlistsRoutes);
+
+
 /* Authentication Middleware */
 app.use(authorizationValidator);
 
@@ -119,6 +127,10 @@ app.use('/push_subscriptions', pushSubscriptionsRoutes);
 
 /* App lock routes */
 app.use('/app_lock', appLockRoutes);
+
+/* Wishlist routes: the wishes of the user, and the secret link that shares them */
+app.use('/wishes', wishesRoutes);
+app.use('/wishlist_share', wishlistShareRoutes);
 
 
 /* Default Route Handler (404) */
