@@ -1,6 +1,6 @@
 {
   "name": "hollylist-api",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "HollyList est une application web qui permet de gérer facilement les cadeaux à offrir à ses proches.",
   "main": "src/server.ts",
   "scripts": {

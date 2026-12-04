@@ -20,6 +20,9 @@ jest.mock('morgan', () => Object.assign(
 
 const AUTHORIZATION_HEADER = 'Bearer header.payload.signature';
 
+/* A token of the link of a shared wishlist: 43 characters of base64url */
+const SHARE_TOKEN = 'q3Xv9dK2pL0sT8wYbN4mZ1cR7eF6gH5jA2uI9oP3kQx';
+
 const USER_FROM_AUTHENTICATION_SERVER = {
     id: 42,
     email: 'user@hollylist.fr',
@@ -161,6 +164,52 @@ describe('Application tests', () => {
 
         expect(response.status).toBe(400);
         expect(executeMock).not.toHaveBeenCalled();
+    });
+
+
+    it('Answers a shared wishlist without authentication, and without the user it belongs to', async () => {
+        executeMock
+            .mockResolvedValueOnce([{ user_id: 42, owner_name: 'Floris' }])
+            .mockResolvedValueOnce([{ id: 1, wish_name: 'Livre', wish_description: null, price: '29.90', link: null, is_reserved: true, reserved_by: 'Mamie' }]);
+
+        const response = await fetch(`${baseUrl}/shared_wishlists/${SHARE_TOKEN}`);
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({
+            owner_name: 'Floris',
+            wishes: [{ id: 1, wish_name: 'Livre', wish_description: null, price: 29.9, link: null, is_reserved: true, reserved_by: 'Mamie' }],
+        });
+        expect(axiosGetMock).not.toHaveBeenCalled();
+        expect(executeMock.mock.calls[0][0].values).toEqual([SHARE_TOKEN]);
+    });
+
+
+    it('Refuses an invalid link of a shared wishlist with 400, without reading the database', async () => {
+        const response = await fetch(`${baseUrl}/shared_wishlists/not-a-token`);
+
+        expect(response.status).toBe(400);
+        expect(executeMock).not.toHaveBeenCalled();
+    });
+
+
+    it('Refuses to manage the shared link of a wishlist without token', async () => {
+        const response = await fetch(`${baseUrl}/wishlist_share`, { method: 'POST' });
+
+        expect(response.status).toBe(401);
+        expect(executeMock).not.toHaveBeenCalled();
+    });
+
+
+    it('Shows the pseudo given by the authentication server to the relatives, never a name of the body', async () => {
+        executeMock.mockImplementation(async (query) => [{ share_token: query.values[1] }]);
+
+        const response = await sendJson('POST', '/wishlist_share', { owner_name: 'Someone else' });
+
+        expect(response.status).toBe(201);
+        const upsertQuery = executeMock.mock.calls[0][0];
+        expect(upsertQuery.values[0]).toBe(USER_FROM_AUTHENTICATION_SERVER.id);
+        expect(upsertQuery.values[2]).toBe(USER_FROM_AUTHENTICATION_SERVER.pseudo);
+        expect(await response.json()).toEqual({ share_token: upsertQuery.values[1] });
     });
 
 

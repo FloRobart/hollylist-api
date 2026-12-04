@@ -1,10 +1,15 @@
 import { z } from "zod";
+import { SECRET_TOKEN_LENGTH } from "../utils/secret_token";
 
 
 
 /* Largest value of an INTEGER column of PostgreSQL: beyond it, the database refuses the query,
    and the client would get a 500 instead of a 400 */
 const MAX_DATABASE_ID = 2_147_483_647;
+
+/* Largest price that fits in a NUMERIC(12, 2) column of the database: beyond it, PostgreSQL
+   refuses the row, and the client would get a 500 instead of a 400 */
+const MAX_PRICE = 9_999_999_999.99;
 
 /* Days accepted from the client, written like the DATE columns of PostgreSQL */
 const OLDEST_CALENDAR_DATE = "1900-01-01";
@@ -24,6 +29,17 @@ export const DatabaseIdSchema = z.int().min(1).max(MAX_DATABASE_ID);
 export const IdParamsSchema = z.object({
     id: z.string().trim().regex(/^\d+$/).transform((id) => Number(id)).pipe(DatabaseIdSchema),
 });
+
+/**
+ * Schema of a secret token sent by the client, such as the link of a shared wishlist.
+ * Only the characters of base64url are accepted, with the length of the tokens the API creates.
+ */
+export const SecretTokenSchema = z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${SECRET_TOKEN_LENGTH}}$`));
+
+/**
+ * Schema of a price sent by the client. A missing price is 0.
+ */
+export const PriceSchema = z.number().min(0).max(MAX_PRICE).default(0);
 
 /**
  * Schema of a day of the calendar sent by the client, as "YYYY-MM-DD".
