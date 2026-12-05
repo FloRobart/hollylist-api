@@ -17,6 +17,7 @@ import eventsRoutes from './modules/events/events.routes';
 import remindersRoutes from './modules/reminders/reminders.routes';
 import pushSubscriptionsRoutes from './modules/push_subscriptions/push_subscriptions.routes';
 import appLockRoutes from './modules/app_lock/app_lock.routes';
+import wishlistsRoutes from './modules/wishlists/wishlists.routes';
 import wishesRoutes from './modules/wishes/wishes.routes';
 import wishlistShareRoutes from './modules/wishlist_share/wishlist_share.routes';
 import sharedWishlistsRoutes from './modules/shared_wishlists/shared_wishlists.routes';
@@ -128,7 +129,8 @@ app.use('/push_subscriptions', pushSubscriptionsRoutes);
 /* App lock routes */
 app.use('/app_lock', appLockRoutes);
 
-/* Wishlist routes: the wishes of the user, and the secret link that shares them */
+/* Wishlist routes: the wishlists of the user, their wishes, and the secret link of each one */
+app.use('/wishlists', wishlistsRoutes);
 app.use('/wishes', wishesRoutes);
 app.use('/wishlist_share', wishlistShareRoutes);
 
