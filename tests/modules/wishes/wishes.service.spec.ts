@@ -11,6 +11,7 @@ const WISH_INSERT: WishInsert = {
     wish_description: null,
     price: 29.9,
     link: null,
+    wishlist_id: 7,
 };
 
 const WISH_ROW: Wish = {

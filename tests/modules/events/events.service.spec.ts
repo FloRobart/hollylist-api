@@ -196,3 +196,21 @@ describe('Events service tests', () => {
         await expect(EventsService.selectEvents(USER_ID)).rejects.toMatchObject({ httpStatus: 500, message: 'Failed to parse events' });
     });
 });
+
+
+
+/**
+ * Date of the events of the calendar in a given year, used by the wishlists
+ */
+describe('Calendar date of an event tests', () => {
+    it('Gives the date of Christmas and Easter in a year', () => {
+        expect(EventsService.getCalendarDate('christmas', 2027)).toBe('2027-12-25');
+        expect(EventsService.getCalendarDate('easter', 2027)).toBe('2027-03-28');
+    });
+
+
+    it('Gives no date for the events the calendar does not date', () => {
+        expect(EventsService.getCalendarDate('birthday', 2027)).toBeNull();
+        expect(EventsService.getCalendarDate('housewarming', 2027)).toBeNull();
+    });
+});

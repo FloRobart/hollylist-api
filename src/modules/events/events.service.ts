@@ -118,6 +118,18 @@ export async function deleteEvent(userId: number, eventId: number): Promise<Even
 /* UTILITIES */
 /*===========*/
 /**
+ * Gives the date of an event of the calendar in a year, such as Christmas or Easter.
+ * @param eventType The type of the event.
+ * @param year The year.
+ * @returns The date, or null for the events whose date the calendar does not give: birthdays, weddings...
+ */
+export function getCalendarDate(eventType: EventType, year: number): string | null {
+    const getDateOfYear = CALENDAR_DATES[eventType];
+
+    return getDateOfYear === undefined ? null : getDateOfYear(year);
+}
+
+/**
  * Finds the next date of an event for a person: today, or the closest day to come.
  * @param event The event.
  * @param dateOfBirth The date of birth of the person, or null if nobody knows it.

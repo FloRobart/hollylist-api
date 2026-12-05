@@ -51,13 +51,17 @@ Ce dépôt est son API REST. Elle ne contient rien sur la base de données, qui 
 | `POST /app_lock/verify` | Vérifier le code saisi |
 | `PUT /app_lock` | Changer le code (le code actuel est demandé) |
 | `DELETE /app_lock` | Oublier le code, juste après une connexion par email |
-| `GET /wishes` | La liste d'envies de l'utilisateur, sans les réservations de ses proches |
-| `POST /wishes` | Ajouter une envie |
-| `PUT /wishes/:id` | Modifier une envie |
+| `GET /wishlists` | Les listes d'envies de l'utilisateur, avec la date de leur événement et leur lien secret |
+| `POST /wishlists` | Créer une liste d'envies, pour un événement d'une année ou pour toute l'année |
+| `PUT /wishlists/:id` | Modifier une liste. Changer d'année efface les réservations des proches |
+| `DELETE /wishlists/:id` | Supprimer une liste, avec ses envies, son lien et leurs réservations |
+| `GET /wishes` | Les envies de toutes les listes de l'utilisateur, sans les réservations de ses proches |
+| `POST /wishes` | Ajouter une envie à une liste |
+| `PUT /wishes/:id` | Modifier une envie, sans changer de liste |
 | `DELETE /wishes/:id` | Supprimer une envie, avec sa réservation |
-| `GET /wishlist_share` | Le jeton du lien secret de la liste d'envies, ou `null` si elle n'est pas partagée |
-| `POST /wishlist_share` | Créer un nouveau lien : l'ancien ne fonctionne plus |
-| `DELETE /wishlist_share` | Arrêter le partage |
+| `POST /wishlist_share/:id` | Créer un nouveau lien pour la liste, avec une date d'expiration facultative : l'ancien ne fonctionne plus |
+| `PUT /wishlist_share/:id` | Changer la date d'expiration du lien, qui reste le même |
+| `DELETE /wishlist_share/:id` | Arrêter le partage de la liste |
 | `GET /shared_wishlists/:token` | **Sans connexion** : la liste partagée, avec ses réservations |
 | `POST /shared_wishlists/:token/wishes/:id/reservation` | **Sans connexion** : réserver une envie |
 | `DELETE /shared_wishlists/:token/wishes/:id/reservation` | **Sans connexion** : annuler sa réservation, avec sa clé |
@@ -94,23 +98,26 @@ Le code à 4 chiffres est le même sur tous les appareils de l'utilisateur. Seul
 
 ## Liste d'envies
 
-Chaque utilisateur a sa liste d'envies : ce qu'il aimerait recevoir. Il peut la partager avec ses proches par un **lien secret**, qu'ils ouvrent **sans compte**.
+Chaque utilisateur a ses listes d'envies : ce qu'il aimerait recevoir. Il peut partager chacune avec ses proches par un **lien secret**, qu'ils ouvrent **sans compte**.
 
+- **Une liste par événement** : « Noël 2026 », « Crémaillère 2026 »... ou une liste « Toute l'année », sans événement. L'événement d'une liste reprend les types des événements (`christmas`, `birthday`, `housewarming`...), mais ce n'est pas un événement de la table `events`, qui contient ceux des proches. L'API calcule la date des fêtes du calendrier (Noël, Pâques...) à partir de l'année ; pour les autres, l'utilisateur la choisit s'il la connaît.
+- **Passer à l'année suivante** (Noël 2026 devient Noël 2027) efface les réservations des proches, faites pour l'année d'avant, dans la même requête. L'application prévient l'utilisateur, qui ne les voit jamais.
 - **Le lien** contient un jeton aléatoire de 256 bits (`share_token`), impossible à deviner. Un nouveau lien remplace l'ancien, qui ne fonctionne plus : c'est ainsi qu'on reprend un lien envoyé à la mauvaise personne. Les routes `/shared_wishlists` sont montées **avant** le middleware d'authentification.
-- **Les proches voient** le pseudo de l'utilisateur, copié depuis Floraccess à la création du lien, et ses envies. Jamais son identifiant.
+- **Date d'expiration facultative** (`expires_on`) : le lien fonctionne jusqu'à la fin de ce jour, dans le fuseau `TIME_ZONE`. Ensuite, il ne montre plus rien et ne permet plus de réserver. L'utilisateur peut le prolonger sans en changer.
+- **Les proches voient** le pseudo de l'utilisateur, copié depuis Floraccess à la création du lien, le nom et l'événement de la liste, et ses envies. Jamais son identifiant, ni celui de la liste.
 - **Réservation** : un proche peut réserver une envie, avec son prénom s'il le souhaite, pour que deux proches n'offrent pas le même cadeau. Les autres proches le voient. **L'utilisateur ne le voit jamais** : les réservations sont dans une table à part (`wish_reservations`), qu'aucune de ses requêtes ne lit.
 - **Annuler une réservation** demande la clé donnée au moment de réserver. L'appareil du proche la garde, et la base n'en garde que l'empreinte (SHA-256) : seul celui qui a réservé peut annuler.
 
 # Sécurité
 
 - **L'utilisateur vient toujours de Floraccess.** Chaque requête envoie le JWT à Floraccess (`GET /users`, 5 secondes au plus), et l'API ne lit jamais d'utilisateur dans le corps de la requête.
-- **Seules les listes d'envies partagées s'ouvrent sans connexion**, avec leur jeton de 256 bits. Ces requêtes cherchent toujours une envie à travers le jeton : le lien d'un utilisateur n'atteint jamais les envies d'un autre. Elles ne renvoient ni identifiant d'utilisateur, ni empreinte de clé de réservation.
+- **Seules les listes d'envies partagées s'ouvrent sans connexion**, avec leur jeton de 256 bits. Ces requêtes cherchent toujours une envie à travers le jeton : le lien d'une liste n'atteint jamais les envies d'une autre. Un lien expiré n'atteint plus rien. Elles ne renvoient ni identifiant d'utilisateur, ni empreinte de clé de réservation.
 - **Un utilisateur n'atteint que ses propres données.** Chaque requête SQL filtre sur son `user_id`. Un cadeau ne peut être rattaché qu'à un proche et à un événement du même utilisateur : la requête le vérifie, et la base le garantit une seconde fois par des clés étrangères sur `(people_id, user_id)` et `(event_id, user_id)`.
 - **Le rôle de base de données de l'API ne peut que lire et écrire des lignes.** Une injection SQL ne pourrait ni modifier le schéma ni toucher aux migrations. Toutes les requêtes sont paramétrées.
 - **Les entrées sont validées par zod**, et les sorties aussi, avant d'être envoyées. Les messages d'erreur inattendus ne sont jamais renvoyés au client.
 - **Les navigateurs abonnés ne peuvent pas faire appeler n'importe quel serveur par l'API.** Seules les adresses des services push de Chrome, Firefox, Safari et Edge sont acceptées.
 - **Une ancienne version de l'application ne peut pas effacer ce qu'elle ne connaît pas.** Les champs récents sont obligatoires dans les `PUT` : elle reçoit une erreur `400`, au lieu de vider ces champs sans le savoir.
-- **Limites** : un nombre de requêtes par IP, 500 proches, 1 000 événements, 10 000 cadeaux, 500 envies et 50 navigateurs par utilisateur, pour qu'un seul compte ne puisse pas remplir la base.
+- **Limites** : un nombre de requêtes par IP, 500 proches, 1 000 événements, 10 000 cadeaux, 100 listes d'envies, 500 envies et 50 navigateurs par utilisateur, pour qu'un seul compte ne puisse pas remplir la base.
 - **En production** : image sans shell ni npm, système de fichiers en lecture seule, utilisateur non-root, aucun port publié (Traefik seul l'atteint), mot de passe de la base et clé des notifications lus depuis des secrets Docker, Swagger désactivé, en-têtes de sécurité (Helmet).
 
 Pour signaler une faille : voir [SECURITY.md](SECURITY.md).

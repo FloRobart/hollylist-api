@@ -52,7 +52,7 @@ const router = Router();
  *             schema:
  *               $ref: '#/components/schemas/error400'
  *       404:
- *         description: No wishlist is shared with this link, or the link was replaced.
+ *         description: No wishlist is shared with this link, or the link was replaced, stopped or expired.
  *         content:
  *           application/json:
  *             schema:
@@ -112,7 +112,7 @@ router.get('/:token', paramsQueryValidator(SharedWishlistParamsSchema), SharedWi
  *             schema:
  *               $ref: '#/components/schemas/error400'
  *       404:
- *         description: The wishlist of this link has no wish with this ID.
+ *         description: The wishlist of this link has no wish with this ID, or the link no longer works.
  *         content:
  *           application/json:
  *             schema:
@@ -183,7 +183,7 @@ router.post(
  *             schema:
  *               $ref: '#/components/schemas/error400'
  *       404:
- *         description: The wish has no reservation made with this key.
+ *         description: The wish has no reservation made with this key, or the link no longer works.
  *         content:
  *           application/json:
  *             schema:

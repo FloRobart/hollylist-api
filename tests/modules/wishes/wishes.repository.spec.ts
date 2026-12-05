@@ -6,12 +6,14 @@ import { WishInsert } from '../../../src/modules/wishes/wishes.types';
 
 const USER_ID = 42;
 const WISH_ID = 5;
+const WISHLIST_ID = 7;
 
 const WISH: WishInsert = {
     wish_name: 'Un livre de cuisine',
     wish_description: 'En français',
     price: 29.9,
     link: null,
+    wishlist_id: WISHLIST_ID,
 };
 
 
@@ -54,13 +56,27 @@ describe('Wishes repository tests', () => {
     });
 
 
-    it('Creates a wish for the user of the session', async () => {
+    it('Creates a wish only in a wishlist of the user of the session', async () => {
         await WishesRepository.insertWish(USER_ID, WISH);
 
         expect(executeMock).toHaveBeenCalledWith({
-            text: expect.stringContaining('INSERT INTO wishes'),
-            values: ['Un livre de cuisine', 'En français', 29.9, null, USER_ID],
+            text: expect.stringContaining('WHERE wishlists.id = $5 AND wishlists.user_id = $6'),
+            values: ['Un livre de cuisine', 'En français', 29.9, null, WISHLIST_ID, USER_ID],
         });
+    });
+
+
+    it('Answers 404 when the wishlist is not one of the user', async () => {
+        executeMock.mockResolvedValue([]);
+
+        await expect(WishesRepository.insertWish(USER_ID, WISH)).rejects.toMatchObject({ httpStatus: 404 });
+    });
+
+
+    it('Never moves a wish to another wishlist', async () => {
+        await WishesRepository.updateWish(USER_ID, WISH_ID, WISH);
+
+        expect(executeMock.mock.calls[0][0].text).not.toContain('wishlist_id');
     });
 
 

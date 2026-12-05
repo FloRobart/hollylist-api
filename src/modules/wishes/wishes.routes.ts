@@ -20,8 +20,8 @@ const router = Router();
  *   get:
  *     tags:
  *       - Wishes
- *     summary: Retrieve the wishlist of the authenticated user
- *     description: Retrieve every wish of the authenticated user, in the order of their creation. The reservations of its relatives are never sent.
+ *     summary: Retrieve the wishes of the authenticated user
+ *     description: Retrieve every wish of the authenticated user, of all its wishlists, in the order of their creation. The reservations of its relatives are never sent.
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -58,8 +58,8 @@ router.get('/', WishesController.selectWishes);
  *   post:
  *     tags:
  *       - Wishes
- *     summary: Add a wish to the wishlist of the authenticated user
- *     description: Add a wish to the wishlist of the authenticated user. Empty texts are stored as null.
+ *     summary: Add a wish to a wishlist of the authenticated user
+ *     description: Add a wish to a wishlist of the authenticated user. Empty texts are stored as null.
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -93,6 +93,12 @@ router.get('/', WishesController.selectWishes);
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/error403'
+ *       404:
+ *         description: The user has no wishlist with this ID.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/error404'
  *       500:
  *         description: Internal server error. Please create an issue on Github
  *         content:
@@ -113,7 +119,7 @@ router.post('/', bodyValidator(WishesInsertSchema), WishesController.insertWish)
  *     tags:
  *       - Wishes
  *     summary: Update a wish of the authenticated user
- *     description: Replace every field of a wish of the authenticated user. A reservation made by a relative is kept.
+ *     description: Replace every field of a wish of the authenticated user, except its wishlist. A reservation made by a relative is kept.
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -128,7 +134,7 @@ router.post('/', bodyValidator(WishesInsertSchema), WishesController.insertWish)
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#/components/schemas/WishesInsert'
+ *             $ref: '#/components/schemas/WishesUpdate'
  *     responses:
  *       200:
  *         description: Updated wish

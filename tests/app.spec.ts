@@ -169,7 +169,14 @@ describe('Application tests', () => {
 
     it('Answers a shared wishlist without authentication, and without the user it belongs to', async () => {
         executeMock
-            .mockResolvedValueOnce([{ user_id: 42, owner_name: 'Floris' }])
+            .mockResolvedValueOnce([{
+                wishlist_id: 7,
+                owner_name: 'Floris',
+                wishlist_name: null,
+                occasion_type: 'christmas',
+                occasion_year: 2026,
+                occasion_date: null,
+            }])
             .mockResolvedValueOnce([{ id: 1, wish_name: 'Livre', wish_description: null, price: '29.90', link: null, is_reserved: true, reserved_by: 'Mamie' }]);
 
         const response = await fetch(`${baseUrl}/shared_wishlists/${SHARE_TOKEN}`);
@@ -177,10 +184,15 @@ describe('Application tests', () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({
             owner_name: 'Floris',
+            wishlist_name: null,
+            occasion_type: 'christmas',
+            occasion_year: 2026,
+            occasion_date: '2026-12-25',
             wishes: [{ id: 1, wish_name: 'Livre', wish_description: null, price: 29.9, link: null, is_reserved: true, reserved_by: 'Mamie' }],
         });
         expect(axiosGetMock).not.toHaveBeenCalled();
-        expect(executeMock.mock.calls[0][0].values).toEqual([SHARE_TOKEN]);
+        expect(executeMock.mock.calls[0][0].values[0]).toBe(SHARE_TOKEN);
+        expect(executeMock.mock.calls[1][0].values).toEqual([7]);
     });
 
 
@@ -193,7 +205,7 @@ describe('Application tests', () => {
 
 
     it('Refuses to manage the shared link of a wishlist without token', async () => {
-        const response = await fetch(`${baseUrl}/wishlist_share`, { method: 'POST' });
+        const response = await fetch(`${baseUrl}/wishlist_share/7`, { method: 'POST' });
 
         expect(response.status).toBe(401);
         expect(executeMock).not.toHaveBeenCalled();
@@ -201,15 +213,32 @@ describe('Application tests', () => {
 
 
     it('Shows the pseudo given by the authentication server to the relatives, never a name of the body', async () => {
-        executeMock.mockImplementation(async (query) => [{ share_token: query.values[1] }]);
+        executeMock.mockImplementation(async (query) => [{ wishlist_id: 7, share_token: query.values[2], expires_on: null }]);
 
-        const response = await sendJson('POST', '/wishlist_share', { owner_name: 'Someone else' });
+        const response = await sendJson('POST', '/wishlist_share/7', { owner_name: 'Someone else' });
 
         expect(response.status).toBe(201);
         const upsertQuery = executeMock.mock.calls[0][0];
         expect(upsertQuery.values[0]).toBe(USER_FROM_AUTHENTICATION_SERVER.id);
-        expect(upsertQuery.values[2]).toBe(USER_FROM_AUTHENTICATION_SERVER.pseudo);
-        expect(await response.json()).toEqual({ share_token: upsertQuery.values[1] });
+        expect(upsertQuery.values[1]).toBe(7);
+        expect(upsertQuery.values[3]).toBe(USER_FROM_AUTHENTICATION_SERVER.pseudo);
+        expect(await response.json()).toEqual({ wishlist_id: 7, share_token: upsertQuery.values[2], expires_on: null });
+    });
+
+
+    it('Refuses with 400 a link that would already be expired, without writing in the database', async () => {
+        const response = await sendJson('POST', '/wishlist_share/7', { expires_on: '2000-01-01' });
+
+        expect(response.status).toBe(400);
+        expect(executeMock).not.toHaveBeenCalled();
+    });
+
+
+    it('Refuses with 400 a wish without wishlist, without writing in the database', async () => {
+        const response = await sendJson('POST', '/wishes', { wish_name: 'Livre' });
+
+        expect(response.status).toBe(400);
+        expect(executeMock).not.toHaveBeenCalled();
     });
 
 

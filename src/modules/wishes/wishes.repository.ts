@@ -24,7 +24,7 @@ type WishRow = Omit<Wish, 'price'> & { price: string };
 /* SELECT */
 /*========*/
 /**
- * Gets all the wishes of a user.
+ * Gets all the wishes of a user, of all its wishlists.
  * @param userId The ID of the user.
  * @returns The wishes of the user, in the order of their creation.
  * @throws AppError if the wishes cannot be retrieved.
@@ -54,20 +54,28 @@ export async function countWishes(userId: number): Promise<number> {
 /* INSERT */
 /*========*/
 /**
- * Creates a wish for a user.
+ * Creates a wish in a wishlist of a user.
+ * The wish is only written if the wishlist is one of the user: the foreign key would refuse it
+ * anyway, but with an error the client could not tell from a failure of the database.
  * @param userId The ID of the user.
  * @param wish The wish to create.
  * @returns The created wish.
- * @throws AppError if the wish cannot be created.
+ * @throws AppError 404 if the user has no wishlist with this ID.
  */
 export async function insertWish(userId: number, wish: WishInsert): Promise<Wish> {
     const query = `
-        INSERT INTO wishes (wish_name, wish_description, price, link, user_id)
-        VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO wishes (wish_name, wish_description, price, link, wishlist_id, user_id)
+        SELECT $1::varchar, $2::text, $3::numeric, $4::varchar, wishlists.id, wishlists.user_id
+        FROM wishlists
+        WHERE wishlists.id = $5 AND wishlists.user_id = $6
         RETURNING *;
     `;
 
-    const rows = await Database.execute<WishRow>({ text: query, values: [...toValues(wish), userId] });
+    const values = [...toValues(wish), wish.wishlist_id, userId];
+
+    const rows = await Database.execute<WishRow>({ text: query, values });
+    if (rows.length === 0) { throw new AppError("Wishlist not found", 404); }
+
     return toWish(rows[0]);
 }
 
@@ -127,7 +135,7 @@ export async function deleteWish(userId: number, wishId: number): Promise<Wish> 
  * @param wish The wish.
  * @returns The parameters.
  */
-function toValues(wish: WishInsert): QueryValue[] {
+function toValues(wish: WishUpdate): QueryValue[] {
     return [
         wish.wish_name,
         wish.wish_description,
