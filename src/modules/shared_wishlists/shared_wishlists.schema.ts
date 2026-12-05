@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DatabaseIdSchema, IdParamsSchema, nullableTextSchema, SecretTokenSchema } from "../../core/schemas/common.schema";
+import { WishlistsSchema } from "../wishlists/wishlists.schema";
 
 
 
@@ -41,12 +42,15 @@ export const SharedWishesSchema = z.object({
 });
 
 /**
- * Schema of a shared wishlist: the name of its owner, and its wishes.
+ * Schema of a shared wishlist: the name of its owner, its name and its occasion, and its wishes.
+ * Neither its ID nor the day its link expires are part of it: the relatives do not need them.
  */
-export const SharedWishlistsSchema = z.object({
-    owner_name: z.string(),
-    wishes: SharedWishesSchema.array(),
-});
+export const SharedWishlistsSchema = WishlistsSchema
+    .pick({ wishlist_name: true, occasion_type: true, occasion_year: true, occasion_date: true })
+    .extend({
+        owner_name: z.string(),
+        wishes: SharedWishesSchema.array(),
+    });
 
 
 

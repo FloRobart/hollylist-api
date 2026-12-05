@@ -14,7 +14,7 @@ export const MAX_WISHES_PER_USER = 500;
 /* SELECT */
 /*========*/
 /**
- * Gets all the wishes of a user.
+ * Gets all the wishes of a user, of all its wishlists.
  * @param userId The ID of the user.
  * @returns The wishes of the user.
  * @throws AppError if the wishes cannot be retrieved.
@@ -33,11 +33,11 @@ export async function selectWishes(userId: number): Promise<Wish[]> {
 /* INSERT */
 /*========*/
 /**
- * Creates a wish for a user.
+ * Creates a wish in a wishlist of a user.
  * @param userId The ID of the user.
  * @param wish The wish to create.
  * @returns The created wish.
- * @throws AppError 403 if the user already has MAX_WISHES_PER_USER wishes.
+ * @throws AppError 403 if the user already has MAX_WISHES_PER_USER wishes, 404 if it has no wishlist with this ID.
  */
 export async function insertWish(userId: number, wish: WishInsert): Promise<Wish> {
     await checkWishesLimit(userId);

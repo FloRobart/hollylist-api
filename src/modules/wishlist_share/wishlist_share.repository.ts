@@ -1,54 +1,82 @@
 import { AppError } from "../../core/models/AppError.model";
 import { Database } from "../../core/models/Database.model";
+import { WishlistShare } from "./wishlist_share.types";
 
 
 
 /*
- * A user has at most one secret link to its wishlist.
+ * A wishlist has at most one secret link. Every query names the user: a user only ever shares its own
+ * wishlists.
  * Database.execute already turns any failure into an AppError, without revealing the database.
  */
 
 
 
 /*========*/
-/* SELECT */
+/* UPSERT */
 /*========*/
 /**
- * Gets the token of the secret link of a user.
+ * Gives a new secret link to a wishlist of a user. The former link, if any, stops working.
+ * The link is only written if the wishlist is one of the user.
  * @param userId The ID of the user.
- * @returns The token, or null if the wishlist of the user is not shared.
- * @throws AppError if the token cannot be retrieved.
+ * @param wishlistId The ID of the wishlist.
+ * @param shareToken The token of the new link.
+ * @param ownerName The name of the user, shown to its relatives.
+ * @param expiresOn The last day on which the link works, or null if it never expires.
+ * @returns The sharing of the wishlist, with the new link.
+ * @throws AppError 404 if the user has no wishlist with this ID.
  */
-export async function selectShareToken(userId: number): Promise<string | null> {
-    const query = "SELECT share_token FROM wishlist_shares WHERE user_id = $1;";
+export async function upsertShare(
+    userId: number,
+    wishlistId: number,
+    shareToken: string,
+    ownerName: string,
+    expiresOn: string | null,
+): Promise<WishlistShare> {
+    const query = `
+        INSERT INTO wishlist_shares (wishlist_id, share_token, owner_name, expires_on, user_id)
+        SELECT wishlists.id, $3::varchar, $4::varchar, $5::date, wishlists.user_id
+        FROM wishlists
+        WHERE wishlists.id = $2 AND wishlists.user_id = $1
+        ON CONFLICT (wishlist_id) DO UPDATE
+        SET share_token = EXCLUDED.share_token,
+            owner_name = EXCLUDED.owner_name,
+            expires_on = EXCLUDED.expires_on
+        RETURNING wishlist_id, share_token, expires_on;
+    `;
 
-    const rows = await Database.execute<{ share_token: string }>({ text: query, values: [userId] });
-    return rows[0]?.share_token ?? null;
+    const values = [userId, wishlistId, shareToken, ownerName, expiresOn];
+
+    const rows = await Database.execute<WishlistShare>({ text: query, values });
+    if (rows.length === 0) { throw new AppError("Wishlist not found", 404); }
+
+    return rows[0];
 }
 
 
 /*========*/
-/* UPSERT */
+/* UPDATE */
 /*========*/
 /**
- * Gives a new secret link to the wishlist of a user. The former link, if any, stops working.
+ * Changes the last day on which the secret link of a wishlist works. The link stays the same.
  * @param userId The ID of the user.
- * @param shareToken The token of the new link.
- * @param ownerName The name of the user, shown to its relatives.
- * @returns The token of the new link.
- * @throws AppError if the link cannot be saved.
+ * @param wishlistId The ID of the wishlist.
+ * @param expiresOn The last day on which the link works, or null if it never expires.
+ * @returns The sharing of the wishlist.
+ * @throws AppError 404 if the user has no shared wishlist with this ID.
  */
-export async function upsertShareToken(userId: number, shareToken: string, ownerName: string): Promise<string> {
+export async function updateExpiry(userId: number, wishlistId: number, expiresOn: string | null): Promise<WishlistShare> {
     const query = `
-        INSERT INTO wishlist_shares (user_id, share_token, owner_name)
-        VALUES ($1, $2, $3)
-        ON CONFLICT (user_id) DO UPDATE
-        SET share_token = EXCLUDED.share_token, owner_name = EXCLUDED.owner_name
-        RETURNING share_token;
+        UPDATE wishlist_shares
+        SET expires_on = $3
+        WHERE wishlist_id = $2 AND user_id = $1
+        RETURNING wishlist_id, share_token, expires_on;
     `;
 
-    const rows = await Database.execute<{ share_token: string }>({ text: query, values: [userId, shareToken, ownerName] });
-    return rows[0].share_token;
+    const rows = await Database.execute<WishlistShare>({ text: query, values: [userId, wishlistId, expiresOn] });
+    if (rows.length === 0) { throw new AppError("No shared wishlist updated", 404); }
+
+    return rows[0];
 }
 
 
@@ -56,14 +84,15 @@ export async function upsertShareToken(userId: number, shareToken: string, owner
 /* DELETE */
 /*========*/
 /**
- * Stops sharing the wishlist of a user: its secret link stops working.
+ * Stops sharing a wishlist of a user: its secret link stops working.
  * The wishes and their reservations are kept.
  * @param userId The ID of the user.
- * @throws AppError 404 if the wishlist of the user is not shared.
+ * @param wishlistId The ID of the wishlist.
+ * @throws AppError 404 if the user has no shared wishlist with this ID.
  */
-export async function deleteShare(userId: number): Promise<void> {
-    const query = "DELETE FROM wishlist_shares WHERE user_id = $1 RETURNING user_id;";
+export async function deleteShare(userId: number, wishlistId: number): Promise<void> {
+    const query = "DELETE FROM wishlist_shares WHERE wishlist_id = $2 AND user_id = $1 RETURNING wishlist_id;";
 
-    const rows = await Database.execute({ text: query, values: [userId] });
+    const rows = await Database.execute({ text: query, values: [userId, wishlistId] });
     if (rows.length === 0) { throw new AppError("No shared wishlist deleted", 404); }
 }

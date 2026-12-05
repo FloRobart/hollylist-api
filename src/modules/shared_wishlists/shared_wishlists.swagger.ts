@@ -45,9 +45,32 @@
  *     SharedWishlists:
  *       type: object
  *       required:
+ *         - wishlist_name
+ *         - occasion_type
+ *         - occasion_year
+ *         - occasion_date
  *         - owner_name
  *         - wishes
  *       properties:
+ *         wishlist_name:
+ *           type: string
+ *           nullable: true
+ *           example: "Crémaillère de l'appartement"
+ *         occasion_type:
+ *           nullable: true
+ *           allOf:
+ *             - $ref: '#/components/schemas/EventTypes'
+ *           description: The occasion of the wishlist, null for a wishlist for the whole year
+ *         occasion_year:
+ *           type: integer
+ *           nullable: true
+ *           example: 2026
+ *         occasion_date:
+ *           type: string
+ *           format: date
+ *           nullable: true
+ *           description: Null when nobody knows it
+ *           example: "2026-12-25"
  *         owner_name:
  *           type: string
  *           description: The pseudo of the owner, when it created the link

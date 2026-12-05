@@ -1,7 +1,9 @@
+import AppConfig from '../../../src/config/AppConfig';
+import { getToday } from '../../../src/core/utils/calendar';
 import { generateSecretToken, hashSecretToken } from '../../../src/core/utils/secret_token';
 import * as SharedWishlistsRepository from '../../../src/modules/shared_wishlists/shared_wishlists.repository';
 import * as SharedWishlistsService from '../../../src/modules/shared_wishlists/shared_wishlists.service';
-import { SharedWish } from '../../../src/modules/shared_wishlists/shared_wishlists.types';
+import { SharedWish, SharedWishlistHeader } from '../../../src/modules/shared_wishlists/shared_wishlists.types';
 
 
 
@@ -20,6 +22,15 @@ const FREE_WISH: SharedWish = {
 
 const RESERVED_WISH: SharedWish = { ...FREE_WISH, is_reserved: true, reserved_by: 'Mamie' };
 
+const CHRISTMAS_WISHLIST: SharedWishlistHeader = {
+    wishlist_id: 7,
+    owner_name: 'Floris',
+    wishlist_name: null,
+    occasion_type: 'christmas',
+    occasion_year: 2026,
+    occasion_date: null,
+};
+
 
 
 /**
@@ -31,24 +42,33 @@ describe('Shared wishlists service tests', () => {
     });
 
 
-    it('Answers 404 to a link that shares no wishlist, without reading any wish', async () => {
-        jest.spyOn(SharedWishlistsRepository, 'selectOwner').mockResolvedValue(null);
+    it('Answers 404 to a link that shares no wishlist, or expired, without reading any wish', async () => {
+        const selectHeaderMock = jest.spyOn(SharedWishlistsRepository, 'selectSharedWishlistHeader').mockResolvedValue(null);
         const selectWishesMock = jest.spyOn(SharedWishlistsRepository, 'selectSharedWishes');
 
         await expect(SharedWishlistsService.selectSharedWishlist(SHARE_TOKEN)).rejects.toMatchObject({ httpStatus: 404 });
+        expect(selectHeaderMock).toHaveBeenCalledWith(SHARE_TOKEN, getToday(AppConfig.time_zone));
         expect(selectWishesMock).not.toHaveBeenCalled();
     });
 
 
-    it('Answers the name of the owner and its wishes, never its user ID', async () => {
-        jest.spyOn(SharedWishlistsRepository, 'selectOwner').mockResolvedValue({ user_id: 42, owner_name: 'Floris' });
+    it('Answers the owner, the occasion with its date and the wishes, never an ID of the owner', async () => {
+        jest.spyOn(SharedWishlistsRepository, 'selectSharedWishlistHeader').mockResolvedValue(CHRISTMAS_WISHLIST);
         const selectWishesMock = jest.spyOn(SharedWishlistsRepository, 'selectSharedWishes').mockResolvedValue([RESERVED_WISH]);
 
         const sharedWishlist = await SharedWishlistsService.selectSharedWishlist(SHARE_TOKEN);
 
-        expect(selectWishesMock).toHaveBeenCalledWith(42);
-        expect(sharedWishlist).toEqual({ owner_name: 'Floris', wishes: [RESERVED_WISH] });
+        expect(selectWishesMock).toHaveBeenCalledWith(7);
+        expect(sharedWishlist).toEqual({
+            owner_name: 'Floris',
+            wishlist_name: null,
+            occasion_type: 'christmas',
+            occasion_year: 2026,
+            occasion_date: '2026-12-25',
+            wishes: [RESERVED_WISH],
+        });
         expect(JSON.stringify(sharedWishlist)).not.toContain('user_id');
+        expect(JSON.stringify(sharedWishlist)).not.toContain('wishlist_id');
     });
 
 
@@ -59,7 +79,13 @@ describe('Shared wishlists service tests', () => {
         const reservation = await SharedWishlistsService.reserveWish(SHARE_TOKEN, WISH_ID, { reserved_by: 'Mamie' });
 
         expect(reservation.wish).toEqual(RESERVED_WISH);
-        expect(insertMock).toHaveBeenCalledWith(SHARE_TOKEN, WISH_ID, 'Mamie', hashSecretToken(reservation.reservation_key));
+        expect(insertMock).toHaveBeenCalledWith(
+            SHARE_TOKEN,
+            WISH_ID,
+            'Mamie',
+            hashSecretToken(reservation.reservation_key),
+            getToday(AppConfig.time_zone),
+        );
     });
 
 
@@ -97,7 +123,7 @@ describe('Shared wishlists service tests', () => {
 
         await expect(SharedWishlistsService.cancelReservation(SHARE_TOKEN, WISH_ID, { reservation_key: reservationKey }))
             .resolves.toEqual(FREE_WISH);
-        expect(deleteMock).toHaveBeenCalledWith(SHARE_TOKEN, WISH_ID, hashSecretToken(reservationKey));
+        expect(deleteMock).toHaveBeenCalledWith(SHARE_TOKEN, WISH_ID, hashSecretToken(reservationKey), getToday(AppConfig.time_zone));
     });
 
 
