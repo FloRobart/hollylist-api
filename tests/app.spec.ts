@@ -147,7 +147,7 @@ describe('Application tests', () => {
         const response = await fetch(`${baseUrl}/app_lock`, { headers: { Authorization: AUTHORIZATION_HEADER } });
 
         expect(response.status).toBe(200);
-        expect(await response.json()).toEqual({ is_code_set: true });
+        expect(await response.json()).toEqual({ is_code_set: true, is_without_code: false });
     });
 
 

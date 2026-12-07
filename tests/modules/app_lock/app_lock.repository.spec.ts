@@ -29,10 +29,21 @@ describe('App lock repository tests', () => {
     });
 
 
-    it('Never replaces an existing code by a new one', async () => {
+    it('Never replaces an existing code, by a new one or by no code', async () => {
         await expect(AppLockRepository.insertAppLock(USER_ID, 'hash')).rejects.toMatchObject({ httpStatus: 409 });
+        await expect(AppLockRepository.insertWithoutCode(USER_ID)).rejects.toMatchObject({ httpStatus: 409 });
 
-        expect(executeMock.mock.calls[0][0].text).toContain('ON CONFLICT DO NOTHING');
+        for (const [query] of executeMock.mock.calls) {
+            expect(query.text).toContain('WHERE app_locks.code_hash IS NULL');
+        }
+    });
+
+
+    it('Sets a code over the choice to have none', async () => {
+        executeMock.mockResolvedValue([{ user_id: USER_ID }]);
+
+        await expect(AppLockRepository.insertAppLock(USER_ID, 'hash')).resolves.toBeUndefined();
+        await expect(AppLockRepository.insertWithoutCode(USER_ID)).resolves.toBeUndefined();
     });
 
 
@@ -42,7 +53,8 @@ describe('App lock repository tests', () => {
         const query = executeMock.mock.calls[0][0];
         expect(executeMock).toHaveBeenCalledTimes(1);
         expect(query.text).toContain('UPDATE app_locks');
-        expect(query.text).toContain('WHERE user_id = $1 AND (blocked_until IS NULL OR blocked_until <= CURRENT_TIMESTAMP)');
+        expect(query.text).toContain('code_hash IS NOT NULL');
+        expect(query.text).toContain('(blocked_until IS NULL OR blocked_until <= CURRENT_TIMESTAMP)');
         expect(query.values).toEqual([USER_ID, 5, 300]);
     });
 
@@ -50,6 +62,7 @@ describe('App lock repository tests', () => {
     it('Only touches the code of the user', async () => {
         await AppLockRepository.resetAttempts(USER_ID);
         await AppLockRepository.updateCode(USER_ID, 'hash');
+        await AppLockRepository.removeCode(USER_ID);
         await AppLockRepository.deleteAppLock(USER_ID);
 
         for (const [query] of executeMock.mock.calls) {

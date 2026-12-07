@@ -29,11 +29,15 @@ describe('App lock service tests', () => {
     });
 
 
-    it('Tells whether a code is set, and nothing else', async () => {
-        jest.spyOn(AppLockRepository, 'selectAppLock').mockResolvedValueOnce(null).mockResolvedValueOnce(appLock);
+    it('Tells whether a code is set, or the user chose none, and nothing else', async () => {
+        jest.spyOn(AppLockRepository, 'selectAppLock')
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(appLock)
+            .mockResolvedValueOnce({ ...appLock, code_hash: null });
 
-        await expect(AppLockService.selectAppLock(USER_ID)).resolves.toEqual({ is_code_set: false });
-        await expect(AppLockService.selectAppLock(USER_ID)).resolves.toEqual({ is_code_set: true });
+        await expect(AppLockService.selectAppLock(USER_ID)).resolves.toEqual({ is_code_set: false, is_without_code: false });
+        await expect(AppLockService.selectAppLock(USER_ID)).resolves.toEqual({ is_code_set: true, is_without_code: false });
+        await expect(AppLockService.selectAppLock(USER_ID)).resolves.toEqual({ is_code_set: false, is_without_code: true });
     });
 
 
@@ -113,5 +117,34 @@ describe('App lock service tests', () => {
 
         await expect(AppLockService.updateAppLock(USER_ID, { current_code: CODE, new_code: '7390' })).resolves.toMatchObject({ status: 'valid' });
         expect(updateMock).toHaveBeenCalledWith(USER_ID, expect.stringMatching(/^scrypt\$/));
+    });
+
+
+    it('Opens the application without a code when the user chooses so', async () => {
+        const insertMock = jest.spyOn(AppLockRepository, 'insertWithoutCode').mockResolvedValue();
+
+        await expect(AppLockService.insertWithoutCode(USER_ID)).resolves.toEqual({ is_code_set: false, is_without_code: true });
+        expect(insertMock).toHaveBeenCalledWith(USER_ID);
+    });
+
+
+    it('Removes the code only with the current one', async () => {
+        jest.spyOn(AppLockRepository, 'countAttempt').mockResolvedValue(appLock);
+        const removeMock = jest.spyOn(AppLockRepository, 'removeCode').mockResolvedValue();
+
+        await expect(AppLockService.removeCode(USER_ID, { code: '0000' })).resolves.toMatchObject({ status: 'wrong' });
+        expect(removeMock).not.toHaveBeenCalled();
+
+        await expect(AppLockService.removeCode(USER_ID, { code: CODE })).resolves.toMatchObject({ status: 'valid' });
+        expect(removeMock).toHaveBeenCalledWith(USER_ID);
+    });
+
+
+    it('Answers 404 to a code typed by a user who chose to have none', async () => {
+        jest.spyOn(AppLockRepository, 'countAttempt').mockResolvedValue(null);
+        jest.spyOn(AppLockRepository, 'selectAppLock').mockResolvedValue({ ...appLock, code_hash: null });
+
+        await expect(AppLockService.verifyCode(USER_ID, { code: CODE })).rejects.toMatchObject({ httpStatus: 404 });
+        await expect(AppLockService.removeCode(USER_ID, { code: CODE })).rejects.toMatchObject({ httpStatus: 404 });
     });
 });
