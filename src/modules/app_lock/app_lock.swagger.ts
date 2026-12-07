@@ -9,11 +9,16 @@
  *       type: object
  *       required:
  *         - is_code_set
+ *         - is_without_code
  *       properties:
  *         is_code_set:
  *           type: boolean
  *           description: Whether the user has chosen a code
  *           example: true
+ *         is_without_code:
+ *           type: boolean
+ *           description: Whether the user chose to open the application without a code. Both are false while the user has not chosen yet
+ *           example: false
  */
 
 /**

@@ -46,10 +46,12 @@ Ce dépôt est son API REST. Elle ne contient rien sur la base de données, qui 
 | `GET /push_subscriptions/public_key` | La clé dont un navigateur a besoin pour s'abonner aux rappels |
 | `POST /push_subscriptions` | Abonner un navigateur aux rappels |
 | `DELETE /push_subscriptions` | Désabonner un navigateur |
-| `GET /app_lock` | Savoir si l'utilisateur a choisi son code |
-| `POST /app_lock` | Choisir le code, la première fois |
+| `GET /app_lock` | Savoir si l'utilisateur a choisi son code, s'il a choisi de s'en passer, ou s'il n'a pas encore choisi |
+| `POST /app_lock` | Choisir le code, la première fois ou après avoir choisi de s'en passer |
+| `POST /app_lock/without_code` | Choisir d'ouvrir l'application sans code, quand aucun code n'existe |
 | `POST /app_lock/verify` | Vérifier le code saisi |
 | `PUT /app_lock` | Changer le code (le code actuel est demandé) |
+| `PUT /app_lock/without_code` | Supprimer le code (le code actuel est demandé) : l'application s'ouvre ensuite sans code |
 | `DELETE /app_lock` | Oublier le code, juste après une connexion par email |
 | `GET /wishlists` | Les listes d'envies de l'utilisateur, avec la date de leur événement et leur lien secret |
 | `POST /wishlists` | Créer une liste d'envies, pour un événement d'une année ou pour toute l'année |
@@ -92,6 +94,8 @@ Sans `WEB_PUSH_PRIVATE_KEY`, l'API fonctionne mais n'envoie aucun rappel aux nav
 ## Code de l'application
 
 Le code à 4 chiffres est le même sur tous les appareils de l'utilisateur. Seule son empreinte (scrypt, avec un sel) est dans la base.
+
+- **Il est facultatif.** L'utilisateur peut choisir de s'en passer : sa ligne de `app_locks` garde alors un `code_hash` vide, pour que la question ne lui soit plus posée. Sans aucune ligne, il n'a pas encore choisi. Supprimer un code existant demande de le taper, comme pour le changer.
 
 - Après **5 codes faux** de suite, tous les codes sont refusés pendant **5 minutes**. Chaque essai est compté avant d'être vérifié : envoyer beaucoup d'essais en même temps ne sert à rien.
 - **Code oublié** : il ne peut être effacé que dans les 15 minutes après une connexion par email. L'API lit cette date dans le JWT (`session_started_at`), que Floraccess vient de vérifier.

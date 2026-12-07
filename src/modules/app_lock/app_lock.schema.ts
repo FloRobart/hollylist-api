@@ -14,18 +14,23 @@ const CodeSchema = z.string().regex(/^\d{4}$/);
 /*========*/
 /**
  * Schema of the lock of a user, as stored in the database. The code itself is never stored.
+ * An empty code_hash means that the user chose to open the application without a code.
  */
 export const AppLockRowsSchema = z.object({
-    code_hash: z.string().nonempty(),
+    code_hash: z.string().nonempty().nullable(),
     failed_attempts: z.int().min(0),
     blocked_until: z.date().nullable(),
 });
 
 /**
- * Schema of the state of the lock, sent to the client.
+ * Schema of the state of the lock, sent to the client:
+ *   - is_code_set: the user has chosen a code, asked at each opening;
+ *   - is_without_code: the user chose to open the application without a code.
+ * Both are false while the user has not chosen yet.
  */
 export const AppLockSchema = z.object({
     is_code_set: z.boolean(),
+    is_without_code: z.boolean(),
 });
 
 /**
