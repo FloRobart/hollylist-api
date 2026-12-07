@@ -19,8 +19,8 @@ const router = Router();
  *   get:
  *     tags:
  *       - App lock
- *     summary: Tell whether the authenticated user has chosen a code
- *     description: The code locks the application on every device of the user, so that the people around do not see their gifts.
+ *     summary: Tell whether the authenticated user has chosen a code, or to open the application without one
+ *     description: The code locks the application on every device of the user, so that the people around do not see their gifts. It is optional.
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -106,7 +106,7 @@ router.post('/verify', bodyValidator(AppLockCodeSchema), AppLockController.verif
  *     tags:
  *       - App lock
  *     summary: Choose the code of the authenticated user
- *     description: Only for a user who has no code. Only the hash of the code is stored.
+ *     description: Only for a user who has no code, even if they chose to open the application without one. Only the hash of the code is stored.
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -148,6 +148,44 @@ router.post('/verify', bodyValidator(AppLockCodeSchema), AppLockController.verif
  *               $ref: '#/components/schemas/error500'
  */
 router.post('/', bodyValidator(AppLockCodeSchema), AppLockController.insertAppLock);
+
+/**
+ * @swagger
+ * /app_lock/without_code:
+ *   post:
+ *     tags:
+ *       - App lock
+ *     summary: Choose to open the application without a code
+ *     description: Only for a user who has no code. The choice is the same on every device. Choosing it again changes nothing.
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       201:
+ *         description: The state of the lock
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/AppLock'
+ *       401:
+ *         description: Unauthorized access.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/error401'
+ *       409:
+ *         description: The user already has a code. It must be typed to be removed, with PUT /app_lock/without_code.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/error409'
+ *       500:
+ *         description: Internal server error. Please create an issue on Github
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/error500'
+ */
+router.post('/without_code', AppLockController.insertWithoutCode);
 
 
 /*========*/
@@ -202,6 +240,56 @@ router.post('/', bodyValidator(AppLockCodeSchema), AppLockController.insertAppLo
  *               $ref: '#/components/schemas/error500'
  */
 router.put('/', bodyValidator(AppLockUpdateSchema), AppLockController.updateAppLock);
+
+/**
+ * @swagger
+ * /app_lock/without_code:
+ *   put:
+ *     tags:
+ *       - App lock
+ *     summary: Remove the code of the authenticated user
+ *     description: The current code is required. A wrong one counts as a failed attempt, as for /app_lock/verify. The application then opens without a code, on every device.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/AppLockCode'
+ *     responses:
+ *       200:
+ *         description: The result of the check of the current code, even when it is wrong. The code is only removed if it is valid
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/AppLockVerification'
+ *       400:
+ *         description: Bad request. Please check the input data.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/error400'
+ *       401:
+ *         description: Unauthorized access.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/error401'
+ *       404:
+ *         description: The user has no code.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/error404'
+ *       500:
+ *         description: Internal server error. Please create an issue on Github
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/error500'
+ */
+router.put('/without_code', bodyValidator(AppLockCodeSchema), AppLockController.removeCode);
 
 
 /*========*/

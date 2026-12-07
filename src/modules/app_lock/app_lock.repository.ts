@@ -6,6 +6,7 @@ import { AppLockRow } from "./app_lock.types";
 
 /*
  * A user has at most one lock, shared by all of its devices.
+ * A lock without code_hash means that the user chose to open the application without a code.
  * Database.execute already turns any failure into an AppError, without revealing the database.
  */
 
@@ -17,7 +18,7 @@ import { AppLockRow } from "./app_lock.types";
 /**
  * Gets the lock of a user.
  * @param userId The ID of the user.
- * @returns The lock, or null if the user has not chosen a code yet.
+ * @returns The lock, or null if the user has not chosen yet between a code and no code.
  * @throws AppError if the lock cannot be retrieved.
  */
 export async function selectAppLock(userId: number): Promise<AppLockRow | null> {
@@ -32,7 +33,8 @@ export async function selectAppLock(userId: number): Promise<AppLockRow | null> 
 /* INSERT */
 /*========*/
 /**
- * Creates the lock of a user.
+ * Sets the code of a user who has none: either it has not chosen yet, or it chose to open the
+ * application without a code. An existing code is never replaced: it must be typed to be changed.
  * @param userId The ID of the user.
  * @param codeHash The hash of the code.
  * @throws AppError 409 if the user already has a code.
@@ -41,11 +43,33 @@ export async function insertAppLock(userId: number, codeHash: string): Promise<v
     const query = `
         INSERT INTO app_locks (user_id, code_hash)
         VALUES ($1, $2)
-        ON CONFLICT DO NOTHING
+        ON CONFLICT (user_id) DO UPDATE
+            SET code_hash = EXCLUDED.code_hash, failed_attempts = 0, blocked_until = NULL
+            WHERE app_locks.code_hash IS NULL
         RETURNING user_id;
     `;
 
     const rows = await Database.execute({ text: query, values: [userId, codeHash] });
+    if (rows.length === 0) { throw new AppError("A code is already set", 409); }
+}
+
+/**
+ * Remembers that a user, who has no code, chose to open the application without one.
+ * Choosing it again changes nothing.
+ * @param userId The ID of the user.
+ * @throws AppError 409 if the user already has a code.
+ */
+export async function insertWithoutCode(userId: number): Promise<void> {
+    const query = `
+        INSERT INTO app_locks (user_id, code_hash)
+        VALUES ($1, NULL)
+        ON CONFLICT (user_id) DO UPDATE
+            SET code_hash = NULL
+            WHERE app_locks.code_hash IS NULL
+        RETURNING user_id;
+    `;
+
+    const rows = await Database.execute({ text: query, values: [userId] });
     if (rows.length === 0) { throw new AppError("A code is already set", 409); }
 }
 
@@ -71,7 +95,9 @@ export async function countAttempt(userId: number, maxAttempts: number, blockDur
             blocked_until = CASE
                 WHEN blocked_until IS NULL AND failed_attempts + 1 >= $2 THEN CURRENT_TIMESTAMP + make_interval(secs => $3)
             END
-        WHERE user_id = $1 AND (blocked_until IS NULL OR blocked_until <= CURRENT_TIMESTAMP)
+        WHERE user_id = $1
+            AND code_hash IS NOT NULL
+            AND (blocked_until IS NULL OR blocked_until <= CURRENT_TIMESTAMP)
         RETURNING code_hash, failed_attempts, blocked_until;
     `;
 
@@ -100,6 +126,17 @@ export async function updateCode(userId: number, codeHash: string): Promise<void
     const query = "UPDATE app_locks SET code_hash = $2 WHERE user_id = $1;";
 
     await Database.execute({ text: query, values: [userId, codeHash] });
+}
+
+/**
+ * Removes the code of a user, who then opens the application without a code.
+ * @param userId The ID of the user.
+ * @throws AppError if the code cannot be removed.
+ */
+export async function removeCode(userId: number): Promise<void> {
+    const query = "UPDATE app_locks SET code_hash = NULL, failed_attempts = 0, blocked_until = NULL WHERE user_id = $1;";
+
+    await Database.execute({ text: query, values: [userId] });
 }
 
 

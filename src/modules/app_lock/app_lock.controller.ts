@@ -66,6 +66,23 @@ export const insertAppLock = async (req: Request, res: Response, next: NextFunct
     }
 };
 
+/**
+ * Chooses to open the application without a code, for a user who has none.
+ * @param req.body.user The user, added by the authorization middleware.
+ * @param res The response: 201 with the state of the lock.
+ * @param next The next middleware function.
+ */
+export const insertWithoutCode = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const userId: number = req.body.user.id;
+
+        const appLock = await AppLockService.insertWithoutCode(userId);
+        res.status(201).json(appLock);
+    } catch (error) {
+        next(error);
+    }
+};
+
 
 /*========*/
 /* UPDATE */
@@ -83,6 +100,25 @@ export const updateAppLock = async (req: Request, res: Response, next: NextFunct
         const codes: AppLockUpdate = req.body.validatedData.body;
 
         const verification = await AppLockService.updateAppLock(userId, codes);
+        res.status(200).json(verification);
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Removes the code of the user, who then opens the application without a code.
+ * @param req.body.user The user, added by the authorization middleware.
+ * @param req.body.validatedData.body The validated current code.
+ * @param res The response: 200 with the result of the check of the current code, even when it is wrong.
+ * @param next The next middleware function.
+ */
+export const removeCode = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const userId: number = req.body.user.id;
+        const currentCode: AppLockCode = req.body.validatedData.body;
+
+        const verification = await AppLockService.removeCode(userId, currentCode);
         res.status(200).json(verification);
     } catch (error) {
         next(error);
